@@ -1,56 +1,156 @@
 # Kern
 
-Kern is a local Markdown editor and live plan reader for macOS. Open a folder, write in plain text, and review the rendered article alongside the source. The desktop app uses the files you give it directly. It has no account, sync service, telemetry, external fonts or document database.
+Kern is a local Markdown editor, live plan reader and artifact viewer for macOS. Open your project folder, write in plain text and review what an agent changes on disk. There’s no account, document database, telemetry or runtime dependency on a server.
 
-## Run locally
+## Run and package
 
-Use Bun, stable Rust and the Xcode Command Line Tools on macOS. Run these commands in the repository root.
+Install Bun, stable Rust and the Xcode Command Line Tools. From the repository root run
 
 ```sh
 bun install --frozen-lockfile
 bun run desktop
 ```
 
-For a release build, run `bun run build` followed by `cargo build --release`. Run `bun tauri bundle --bundles app` to package that binary, or `bun tauri build` to build and package in one step. The local, ad-hoc signed app is at `target/release/bundle/macos/Kern.app`.
+Build the application with `bun tauri build`, or run the three steps separately.
 
-`bun run dev` starts a browser preview. It stores edits in browser storage and imports copies of files. Use the desktop build for disk editing and filesystem events.
+```sh
+bun run build
+cargo build --release
+bun tauri bundle --bundles app
+```
 
-## First session
+The ad-hoc signed local build is at `target/release/bundle/macos/Kern.app`. Use ⌘O for one or more files or ⌥⌘O to browse a folder. Earlier starter files remain in `~/Library/Application Support/app.kern.writer/Notebook`. The browser preview from `bun run dev` uses local browser storage and imports copies of files. Use the desktop build for live disk access and the CLI.
 
-Kern starts in Read with an editable example article. The starter notebook is created once in `~/Library/Application Support/app.kern.writer/Notebook`. Open your own Markdown file with ⌘O or select a folder with ⌥⌘O. Kern remembers the folder, file, view and appearance. New drafts are saved at the folder root. Rename one with ⇧⌘R.
+## Open from your terminal
 
-- **Write** uses a standard text area and Markdown source. Text autosaves after a short pause. ⌘S flushes changes immediately.
-- **Split** places the article beside the editor. Drag the divider or use the arrow keys when it has focus.
-- **Read** follows file changes. Check a task to write it back to disk. Collapse a second-level heading with its disclosure arrow. Use Tab, Space and Return for the same controls by keyboard.
-- **Copy** writes Rich Text with a plain text fallback. The adjacent menu offers HTML source and the original Markdown. A code card’s copy action includes just its source. Add a caption after the language in a fence, for example `typescript retry.ts`. A `diff` fence or raw patch beginning with `diff --git` gets a unified diff card.
+Move Kern.app to its permanent location before installing the launcher. In the desktop app, press ⌘K and choose **Install kern CLI**. This creates `~/.local/bin/kern` as a symlink to the running executable and leaves existing unrelated files alone. Put `~/.local/bin` on your PATH.
 
-Remote images are reduced to alt text. Supported local images resolve inside the selected folder. Rich Text and HTML omit local image files. Clicking an external link copies its address so reading never triggers a network request.
+For a manual install with Kern.app in Applications, run
+
+```sh
+mkdir -p "$HOME/.local/bin"
+ln -s "/Applications/Kern.app/Contents/MacOS/kern" "$HOME/.local/bin/kern"
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Keep the export in your shell profile for future terminals. The symlink launches the app directly, so the first process stays attached to that terminal. Subsequent commands forward their paths and exit.
+
+```sh
+kern                         # focus Kern or restore the last workspace and file
+kern .                       # browse the current folder
+kern ./plans/migration.md    # open or focus a tab
+kern "~/Drafts/New post.md"  # bind a fresh buffer if the parent directory exists
+kern ./reports/results.csv
+```
+
+Paths resolve from the calling shell. An absent file with a supplied path is created on edit or explicit save. A second invocation uses the existing window. Middle-click a tab to close it.
+
+### File and folder scope
+
+Open File, Finder’s Open With, and `kern file.md` open individual documents. With no folder selected the sidebar shows Open Editors. Quick Open includes those documents and any explicit folder tree. A file launch starts without restoring a previous folder. With Kern running, file opens leave the current tree alone. **Close Folder** in the palette removes the tree and keeps the tabs. The [transition table](./OPENING.md) describes each case.
+
+Kern saves workspace and open document paths in `session-v2.json` in its app configuration directory. An older `folder.txt` can describe an inferred parent, so it is used only as a recovery hint. To resume an old tree, use Open Folder once. An ordinary launch restores the new session. Blank loose drafts stay in memory until you choose their destination. A cancelled save retains the draft. The save dialog requires a new name, and it never replaces an existing file.
+
+## Drafts, closing and recovery
+
+⌘N opens an empty buffer. Close it untouched and nothing appears on disk. In a folder the first edit, explicit save or rename creates the file. In file-only mode, ⌘S opens a destination picker. File renames preserve the extension and move the review notes. Closing a tab saves edits and keeps lightweight history for ⇧⌘T across folders in the session. A save failure, unresolved conflict or unfinished comment keeps the tab available.
+
+**Delete a file** from the sidebar’s trash button, the ••• menu, ⇧⌘⌫ or the command palette. The confirmation opens on Cancel. Confirming saves any pending edits first. If the expected file has changed underneath Kern the move stops.
+
+**Undo** returns the file and its saved review comments. For older deletions, press ⌘K and choose **Restore deleted file…** to search known recovery locations. Restore refuses to overwrite a file or sidecar already at that name. Rename the other file first if you need both copies.
+
+Recovery data is kept in the workspace’s `.kern/trash/` directory until restored. It stays there across restarts and takes disk space. Ignore that directory in version control to keep deleted content out of commits. Files removed in Finder or by an agent follow the external-change flow and do not go through Kern’s Trash.
+
+## Write and review
+
+| Format | Workspace |
+| --- | --- |
+| `.md` | Write, Split and Read. Check tasks, collapse `##` sections and jump from the outline. |
+| `.html`, `.svg` | Isolated live preview and editable Source. Local layout, inline CSS and embedded data images work offline. |
+| `.diff`, `.patch` | Unified diff cards and a changed-file list. Focus the list and use J/K or ↓/↑. |
+| `.csv` | Windowed rows, sticky header, quoted fields and right-aligned numbers. |
+| `.json` | Expand objects and arrays. Search keys and values, then copy a JSON value or its path. |
+| `mermaid` fences | Local diagrams with a Source toggle. Flowcharts, state, sequence, class and ER diagrams use the lightweight Beautiful Mermaid renderer. Unsupported diagrams can be read as source. |
+
+**Review a plan.** Select text and choose Comment or press ⇧⌘M at the cursor or on a reading block. Save with ⌘Return. Click the quotation to jump back, or fold, resolve, reopen and delete notes in the margin. The feedback pill and **Copy Comments as Agent Feedback** in ⌘K copy only unresolved notes, in source order, with the relative file path, section and quotation.
+
+Reviews live in `.kern/comments/<sha256-of-relative-path>.json` under the original metadata root. For a new review this is the explicit workspace that contained the file when opened, or the parent of a loose file. Kern checks exact legacy sidecar paths up the file’s ancestry before choosing a new location. It keeps that binding across folder changes. Multiple matches require choosing the intended folder explicitly. Review operations never write to the reviewed file. Known recovery roots stay in the session so changing folders does not hide prior Trash entries. No sidecars or recovery files are moved on a mode change. Add `.kern/comments/` to your project’s ignore file if feedback should stay local. Matching is based on quotation and nearest offset, so extensive rewrites can require checking the anchor.
+
+**Publish.** Copy writes styled HTML and plain text to the clipboard. The adjacent menu offers HTML source or original Markdown. A code card copies just its code. Add a caption after the fence language, such as `typescript retry.ts`. A diff fence or raw patch starting with `diff --git` becomes a unified diff. Local images remain local and are omitted from rich exports.
+
+## Themes
+
+Choose the theme name at the bottom of the sidebar or **Switch Theme** in ⌘K. Arrow keys preview the entire workspace, Return commits and Escape restores the saved choice. System follows macOS and switches between Warm Paper and Carbon Black. ⇧⌘D remembers your last explicit light and dark choices. Carbon Black uses `#000000` across the canvas, file sidebar and chrome with cool syntax and mint highlights.
+
+| Theme | Appearance | Shiki |
+| --- | --- | --- |
+| Warm Paper | Light ivory | vitesse-light |
+| Deep Ink | Dark charcoal | vesper |
+| Solar Cream | Light sepia | solarized-light |
+| Nord | Dark slate | nord |
+| Tokyo Night | Dark indigo | tokyo-night |
+| Catppuccin Latte | Light lavender | catppuccin-latte |
+| Carbon Black | True black | poimandres |
+| Pine | Dark forest green | everforest-dark |
+| Porcelain | Cool white | github-light-default |
+| Rosé Pine | Dark violet | rose-pine |
+
+## Adjust the layout
+
+Drag the inner edge of the file sidebar, outline, review panel or changed-file list. In Split, drag the middle divider. The review panel moves below the document in narrow windows and resizes from its top edge. Kern remembers widths, the split ratio and the compact review height separately. A smaller window temporarily limits the available range.
+
+Double-click a divider or focus it and press Return to reset it. Escape cancels a drag. Use the arrow keys to adjust the focused divider by 8 pixels, Option for 1 pixel or Shift for 32 pixels. Home and End move to the limits.
 
 ## Keyboard
 
-| Key | Action |
+| Shortcut | Action |
 | --- | --- |
 | ⌘K / ⌘P | Search commands and files / quick open |
-| ⌘O / ⌥⌘O | Open a Markdown file / folder |
+| ⌘O / ⌥⌘O | Open file / folder |
 | ⌘N / ⇧⌘N | New draft / choose War Story Post, RFC / Plan or Technical Note |
-| ⌘S / ⇧⌘R | Save / rename |
+| ⌘S / ⇧⌘R | Save / rename current file |
+| ⌘W / ⇧⌘T | Close active tab / reopen the last closed tab |
+| ⇧⌘⌫ | Confirm deletion of the current file |
+| ⇧⌘[ / ⇧⌘] | Previous / next tab |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
 | ⌘\\ | Toggle sidebar |
-| ⌘E | Cycle Write, Split and Read |
+| ⌘E | Cycle Write, Split and Read or switch Preview and Source |
 | ⇧⌘O | Toggle the outline. Use ↑, ↓ and Return to jump |
-| ⇧⌘F / ⇧⌘D | Toggle paragraph focus / light and dark themes |
-| ⇧⌘C | Choose Rich Text, HTML or Markdown |
+| ⇧⌘F / ⇧⌘D | Toggle focus / switch between light and dark defaults |
+| ⇧⌘M | Add a review comment |
+| ⌘Return / Escape | Save / cancel the comment |
+| ⇧⌘C | Choose Rich Text, HTML or Markdown. Other formats copy source |
 | ⌘, / ⌘/ | Preferences / shortcut reference |
-| Tab / ⇧Tab | Indent / outdent selected lines |
-| ⌥↑ / ⌥↓ | Move a line or selected paragraph |
-| Return | Continue a list, reset a task or exit an empty item |
+| Tab / ⇧Tab | Indent / outdent lines in the editor |
+| ⌥↑ / ⌥↓ | Move current line or selected lines |
+| Return | Continue a list or exit an empty list item |
+| Tab, Space, Return | Navigate reader controls, check tasks and collapse sections |
+| ← / → | Adjust the focused split divider |
+| J / K | Next / previous file in a focused diff |
+| ↑ / ↓, Return, Escape | Navigate, choose and dismiss palette items |
 
-## How it works
+### Editor shortcuts
 
-- `src-tauri/src/files.rs` restricts file operations to the selected folder, skips symlinks, and watches recursively with `notify` and FSEvents. The file browser skips hidden entries, dependency folders and common build directories. Writes use a same-directory temporary file, file sync, a byte comparison with the saved version, atomic replacement and directory sync. Creating a new draft never overwrites an existing file.
-- `src/workspace.ts` keeps source, saved text, scroll offsets and selection for visited files. Clean buffers follow external edits. With unsaved changes, Kern pauses saving and offers **Save a copy** or **Use disk version**. Choose the latter only to discard the local changes. The pre-rename comparison cannot exclude another process writing in the short interval between comparison and rename.
-- `src/markdown.ts` scans block boundaries after input and sends only changed blocks through Marked and DOMPurify. Unchanged SolidJS nodes retain identity. Write mode uses a lighter heading pass. Block-local parsing limits cross-block features such as reference links.
-- `src/Card.tsx` requests highlighting near the viewport. A Shiki worker generates both color schemes. Weakly keyed results follow active blocks, and the worker is released after the last visible card unmounts. Raw HTML in Markdown is escaped.
-- `src/styles/tokens.css` defines Warm Paper and Deep Ink. Inter, Source Serif 4 and JetBrains Mono ship locally.
+These work in Write and in the source pane of Split. Select text to wrap or unwrap it. With an empty selection, insert paired delimiters and type between them. Press the same shortcut at the closing delimiter to continue writing outside the emphasis. Undo and redo belong to each open file. Loading an external revision resets that file’s history.
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘Z / ⇧⌘Z | Undo / redo (also Ctrl+Y) |
+| ⌘B / ⌘I / ⇧⌘X | Bold / italic / strikethrough |
+| ⇧⌘K | Insert a link and select its destination |
+| ⇧⌘E / ⌥⌘C | Inline code / fenced code block |
+| ⌘1–6 / ⌘0 | Heading level / paragraph |
+| ⇧⌘7 / ⇧⌘8 / ⇧⌘9 | Numbered, bulleted or task list |
+| ⇧⌘Return | Toggle task completion |
+| ⇧⌘. | Block quote |
+| ⌘D | Duplicate current or selected lines |
+
+## Implementation
+
+- Rust manages the single-instance launch queue, watches only the explicit folder recursively, filters nonrecursive parent watches to the exact open files elsewhere with native `notify` events and handles disk I/O. The browser skips symlinks, hidden entries and common build directories. Saves sync a same-directory temporary file, check the saved bytes, atomically replace the destination and sync the directory. New-file writes refuse to clobber. An independent writer can still race the final comparison and rename.
+- SolidJS keeps text, caret and scroll data for open files. Clean buffers follow external edits. Conflicts pause saving. **Save a copy** preserves the draft. **Use disk version** discards local changes.
+- Markdown boundary scanning runs after input. Only changed blocks enter the Markdown grammar. The build packs precompiled language patterns into lazy modules. The Shiki worker reconstructs them on demand and prepares ten token palettes at once, so previewing another theme requires no new highlighting. Viewer modules and diagram layout load on demand. Inactive tabs retain no preview trees.
+- HTML and SVG are sanitized and double-buffered in an opaque `sandbox="allow-scripts"` frame. A restrictive CSP admits only Kern’s hash-pinned helper for scroll restoration and a small set of keyboard navigation shortcuts. Artifact scripts, external resources, navigation links, forms, filesystem access and application commands are unavailable. Use Source for JavaScript-dependent artifacts.
 
 ## Verification
 
@@ -59,34 +159,43 @@ bun run test
 cargo test --release
 bun run build
 bun run check:keys
+bun run check:v2
+bun run check:ux
+bun run check:craft
+bun run check:shortcuts
+bun run check:native
 bun run bench
 ```
 
-The keyboard test runs against the built web UI with local Chrome. It covers the palette, file switching, focus and theme, outline, collapse, task persistence, view switching, drafts, rename, editing and the three clipboard formats. Native file pickers and pastes into third-party editors require separate manual checks.
+The keyboard, shortcut, v2, craft and UX checks use disposable local Chrome profiles. The craft suite checks dock and sidebar sizing, reading position through reflow, multi-pane jumps, review focus, theme contrast and closing the last Split tab. The UX suite exercises the file lifecycle, comment drafts, selection and scroll restoration, save errors, conflicting writes, dialog cancellation, small windows, mouse dragging and all 17 syntax grammars. The native suite launches a separate benchmark instance with 20 temporary files, each containing 10,000 whitespace-delimited words, 25 TypeScript fences and 10 diffs. Keep its window visible so WebKit schedules frames. The suite rebuilds production assets afterward. Results are in `bench/results/raw.json` and `table.json`. Use `bun run bench --reuse` for the same benchmark executable or `bun run bench --reuse --native-only` to check routing, comments and artifact reloads independently of frame scheduling. Missed budgets and failed integration checks return nonzero.
 
-The benchmark creates 20 temporary files, each with 10,000 whitespace-delimited words, 25 TypeScript fences and 10 diffs. It builds an instrumented release and restores the production build. Keep the benchmark window visible so macOS continues to schedule animation frames. Results go to `bench/results/{raw,table}.json`. Budget misses or failed native checks produce a nonzero exit. `bun run bench --reuse` repeats the last compiled benchmark.
+The macOS `check:native` command uses its own application identity and disposable folders. It sends AppKit wheel and keyboard events through a test window, hashes visible WKWebView snapshot pixels, and checks scrolling and restoration on long, nested and wide documents. The opening suite covers both CLI and Launch Services plus injected picker results including cancellation. It does not operate a physical trackpad or click the system file dialogs. Re-run the same test executable with `bun run check:native --reuse`.
 
-### Measured on Apple M3 Pro
+### Previous UX build · Apple M3 Pro · macOS 26.6.2
 
-macOS 26.6.2, arm64 release build, 60 Hz frame cadence. The run below used a freshly built executable. The suite returned a failure because several budgets remain unmet.
+Observed on the UX release at a 60 Hz callback cadence. The benchmark exits nonzero because some budgets remain unmet.
 
 | Measurement | Observed | Budget |
 | --- | ---: | ---: |
-| Process launch to focused editor | 702.27 ms | <250 ms |
-| Keydown to next frame callback, p50 / p99 | 6 / 13 ms | <8 / <16 ms |
-| Cached Write restore, mean / p99 | 0.24 / 3 ms | <2 ms |
+| Process launch to editor focus | 668.44 ms | <250 ms |
+| Keydown to next frame callback, p50 / p99 | 4 / 15 ms | <8 / <16 ms |
+| Cached tab restore, mean / p99 | 0.25 / 3 ms | <2 ms |
 | Scroll | 60.0 fps, 0 drops | 0 drops |
-| Split resize | 59.0 fps, 1 drop | 0 drops |
-| Idle CPU, process group | 11.59% | <0.5% |
-| Total RSS, 1 / 20 files | 295.48 / 307.06 MiB | <100 MiB |
-| Peak sampled WebContent RSS | 334.67 MiB | <80 MiB |
-| Peak sampled total RSS | 518.34 MiB | <100 MiB |
-| Release executable | 5.67 MB | <15 MB |
+| Split divider resize | 60.0 fps, 1 inferred drop | 0 drops |
+| Idle CPU, process group | 5.00% | <0.5% |
+| Total RSS, 1 / 20 tabs | 255.06 / 270.78 MiB | <100 MiB |
+| Peak sampled WebContent RSS | 139.27 MiB | <80 MiB |
+| Peak sampled total RSS | 317.03 MiB | <100 MiB |
+| Release executable | 5.86 MB | <15 MB |
 
-The native file test passed with zero anchor shift, a persisted checkbox and both versions preserved on conflict. A Chrome keyboard check overlapped part of this run. A separate repeat timed out after the idle phase, before reporting the 20-file sample. Treat the frame timings as provisional.
+Cold and forwarded file launches, duplicate-tab prevention, fresh buffers, directory routing and the review lifecycle passed. Native deletion tests used a disposable folder and verified that cancelling preserved the file and restoring brought back its last edit and saved comment. The Markdown anchor moved 0 px after replacement. Checkbox writes, dirty-buffer conflicts and live replacements of HTML, SVG, CSV, JSON, diff and patch documents passed the native checks.
 
-The launch timer starts at process spawn and ends at the focused editor’s IPC report in Write mode with the outline hidden. It includes file loading. It does not flush OS caches or measure Dock animation. Input uses 100 synthetic keydowns with real text insertion and ends at the next animation-frame callback, before display presentation. Actual key-to-visible-glyph latency and the half-bounce target remain unverified.
+Earlier runs stalled while waiting for animation frames after the idle test. The suite now groups frame measurements before the idle sample and disables background throttling in the instrumented WebView only. At the ready signal the editor had DOM focus and WebKit still reported the document as hidden. The launch measurement cannot establish first visible paint. Treat comparisons with the original run cautiously because the measurement order changed.
 
-Restore measures 100 in-memory Write switches across 20 visited files, excluding repaint and the switcher UI. WebKit rounds short timings to milliseconds. Scroll and divider tests each drive 120 frames in Split. Drops are inferred from gaps relative to the observed refresh interval. Native window-edge dragging and 120 Hz require separate display tests.
+On this run about 278 ms elapsed before the Rust entry point. The page reported 135 ms through editor focus, including 64 ms for the app mount and file open. Times vary with OS and WebKit state. The slowest switches restored the scrolled editor. The 17-language regression test checks both token output and reuse of unchanged code cards.
 
-Memory is sampled with macOS `ps` at phase boundaries. Total RSS sums the app and newly observed WebContent, GPU and Networking processes and can count shared pages more than once. This is a sampled maximum. CPU uses the change in cumulative process time over five seconds starting three seconds after editing. The native integration check replaces a plan on disk, measures anchor drift, checks the saved Markdown task and verifies that competing edits preserve both versions.
+The launch timer runs from process spawn to a focused Write editor’s IPC report, without flushing OS caches. Input uses 100 synthetic keydowns with actual text insertion and stops at the next animation-frame callback. This is a pre-paint proxy. Physical glyph presentation and Dock bounce are unmeasured.
+
+Restore covers 100 cached Write switches with the outline hidden, excluding paint and palette navigation. WebKit rounds short timings to milliseconds. Scroll and split resize each run for 120 frames. Drops are estimated from intervals relative to the observed refresh period. Native window-edge dragging and 120 Hz need separate verification.
+
+The memory figures cover the 10,000-word benchmark through the idle sample. The subsequent routing and recovery tests open extra artifacts and are recorded separately in the raw log. RSS is sampled at phase boundaries using macOS `ps`. Total includes the app and newly observed WebContent, GPU and Networking processes and can double-count shared pages. CPU comes from cumulative process time over five seconds starting three seconds after editing. Third-party publishing destinations and native file picker interaction require manual checks.

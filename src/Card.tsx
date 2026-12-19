@@ -95,7 +95,10 @@ export default function Card(props: {
                 <span class={style.number} aria-hidden="true">
                   {row.n}
                 </span>
-                <span innerHTML={lines()?.[i()] || escape(row.line)} />
+                <span
+                  data-syntax=""
+                  innerHTML={lines()?.[i()] || escape(row.line)}
+                />
                 {"\n"}
               </span>
             )}

@@ -1,6 +1,6 @@
 // Deterministic engraved panorama for the sample article.
 const parts = [
-  '<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="292" viewBox="0 0 720 146"><defs><pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".52" fill="#756855" opacity=".33"/></pattern></defs><rect width="720" height="146" fill="#f1ede2"/><rect width="720" height="146" fill="url(#dots)"/><circle cx="511" cy="62" r="37" fill="#d85c31"/>',
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="292" viewBox="0 0 720 146"><defs><pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".52" fill="#756855" opacity=".33"/></pattern></defs><rect width="720" height="146" fill="#f1ede2"/><rect width="720" height="146" fill="url(#dots)"/><circle cx="511" cy="62" r="37" fill="#486881"/>',
 ];
 const g = (x: number, m: number, w: number) =>
   Math.exp(-((x - m) ** 2) / (w * w));

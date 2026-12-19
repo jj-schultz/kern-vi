@@ -1,53 +1,19 @@
+@import "./themes.css";
 :root {
-  color-scheme: light;
-  --paper: #faf9f5;
-  --ink: #1c1b18;
-  --muted: #6e6a61;
-  --line: #eae6dd;
-  --panel: #f3f1eb;
-  --accent: #b14b28;
-  --selected: #e9e6dc;
-  --float: #fffefa;
-  --green: #487958;
-  --red: #ae4237;
+  --highlight-pulse: color-mix(in srgb, var(--accent) 15%, transparent);
   --sans: "Inter Variable", system-ui, sans-serif;
   --serif: "Source Serif 4 Variable", Georgia, serif;
   --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
   --ease: cubic-bezier(0.2, 0.75, 0.3, 1);
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --paper: #141413;
-  --ink: #eceae4;
-  --muted: #8e8a80;
-  --line: #262522;
-  --panel: #191918;
-  --accent: #e58a62;
-  --selected: #302e29;
-  --float: #21211f;
-  --green: #8abc92;
-  --red: #ee9692;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --paper: #141413;
-    --ink: #eceae4;
-    --muted: #8e8a80;
-    --line: #262522;
-    --panel: #191918;
-    --accent: #e58a62;
-    --selected: #302e29;
-    --float: #21211f;
-    --green: #8abc92;
-    --red: #ee9692;
-  }
 }
 html,
 body,
 #root {
   margin: 0;
   height: 100%;
-  background: var(--paper);
+  background: var(--bg-canvas);
   color: var(--ink);
+}
+:root[data-preview] * {
+  transition: none !important;
 }

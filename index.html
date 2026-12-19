@@ -4,9 +4,23 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Kern</title>
+    <script>
+      (() => {
+        const saved = localStorage.getItem("theme") || "system";
+        document.documentElement.dataset.theme =
+          saved === "light"
+            ? "warm-paper"
+            : saved === "dark"
+              ? "carbon"
+              : saved === "system"
+                ? matchMedia("(prefers-color-scheme: dark)").matches
+                  ? "carbon"
+                  : "warm-paper"
+                : saved;
+      })();
+    </script>
     <link rel="icon" href="/kern.svg" />
     <link rel="stylesheet" href="/src/styles/tokens.css" />
-    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>

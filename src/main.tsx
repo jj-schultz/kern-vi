@@ -1,3 +1,32 @@
+import { Mark } from "./Mark";
+import { panelSize, Resize } from "./Resize";
+import "./styles/resize.css";
+import {
+  editing,
+  editingKey,
+  format,
+  apply,
+  selectionOf,
+  type Range as EditorRange,
+} from "./format";
+import { record, historyEdit, resetHistory } from "./history";
+import type { Deleted } from "./trash";
+import {
+  reviews,
+  anchor as makeAnchor,
+  locate,
+  needle,
+  sourceSlice,
+  type Anchor,
+} from "./lib/review";
+import Review from "./Review";
+import { MessageSquare, MessageSquarePlus } from "lucide-solid";
+import { lazy, createEffect, on } from "solid-js";
+import { Tabs } from "./Tabs";
+import { isMarkdown } from "./workspace";
+import { paintTheme, savedTheme, toggleTheme } from "./lib/themes";
+const Artifact = lazy(() => import("./viewers/Artifact"));
+const Diagram = lazy(() => import("./viewers/Diagram"));
 import { render } from "solid-js/web";
 import {
   createSignal,
@@ -28,11 +57,16 @@ import {
   Radio,
   Type,
   X,
+  FileText,
+  SquarePen,
+  Search,
+  LayoutTemplate,
+  Palette as PaletteIcon,
 } from "lucide-solid";
 import { loadImages } from "./images";
 import { workspace, native, type Draft } from "./workspace";
 import { parseDocument, toggleTask, blank, type Block } from "./markdown";
-import { exportDoc, type Format } from "./clipboard";
+import { copy, exportDoc, type Format } from "./clipboard";
 import { shortcut, modes, templates, type Mode } from "./actions";
 import { Sidebar, base } from "./sidebar";
 import { Palette } from "./Palette";
@@ -43,6 +77,7 @@ import "./styles/article.css";
 
 function App() {
   const benchmarking = import.meta.env.VITE_BENCH === "1";
+  const mountStart = benchmarking ? performance.now() : 0;
   const [mode, setMode] = createSignal<Mode>(
     benchmarking ? "Write" : (localStorage.getItem("mode") as Mode) || "Read",
   );
@@ -54,11 +89,52 @@ function App() {
     !benchmarking && localStorage.getItem("outline") !== "false",
   );
   const [width, setWidth] = createSignal(window.innerWidth);
-  const wide = () =>
-    width() - (sidebar() ? (width() <= 1100 ? 220 : 246) : 0) >= 950;
+  const filesPanel = panelSize(
+    "files",
+    () => 244,
+    () => 176,
+    () => Math.max(176, Math.min(480, width() - 512)),
+  );
+  const mainWidth = () => width() - (sidebar() ? filesPanel.value() : 0);
+  const wide = () => mainWidth() >= 900;
+  const [paneWidth, setPaneWidth] = createSignal(Math.max(1, mainWidth()));
+  const [stageHeight, setStageHeight] = createSignal(window.innerHeight - 100);
+  const bottomReview = () => mainWidth() <= 810;
+  const reviewPanel = panelSize(
+    "review",
+    () => 298,
+    () => 232,
+    () => Math.max(232, Math.min(480, mainWidth() - 510)),
+  );
+  const bottomPanel = panelSize(
+    "comments-height",
+    () => Math.max(230, stageHeight() * 0.46),
+    () => Math.min(210, stageHeight() - 120),
+    () => Math.max(210, stageHeight() - 134),
+  );
+  const outlinePanel = panelSize(
+    "outline",
+    () => 214,
+    () => 164,
+    () =>
+      Math.max(
+        164,
+        Math.min(380, mainWidth() - (!wide() || mode() === "Split" ? 76 : 510)),
+      ),
+  );
+  const splitMin = () =>
+    Math.max(1, Math.min(248, Math.floor(paneWidth() / 2) - 1));
+  const splitPanel = panelSize(
+    "splitRatio",
+    () => paneWidth() / 2,
+    splitMin,
+    () => Math.max(splitMin(), paneWidth() - splitMin() - 1),
+    paneWidth,
+  );
   const [floating, setFloating] = createSignal(false);
   const outline = () =>
-    floating() || (wide() && outlineSetting() && mode() !== "Split");
+    !review.shown() &&
+    (floating() || (wide() && outlineSetting() && mode() !== "Split"));
   const [focus, setFocus] = createSignal(false);
   const [face, setFace] = createSignal(localStorage.getItem("face") || "serif");
   const [modal, setModal] = createSignal("");
@@ -70,8 +146,19 @@ function App() {
   const [activeHeading, setActiveHeading] = createSignal<Block>();
   const [paragraph, setParagraph] = createSignal<Block>();
   const [dark, setDark] = createSignal(false);
+  const [themeName, setThemeName] = createSignal("");
   const [empty, setEmpty] = createSignal(false);
-  let renameDialog!: HTMLDialogElement, filename!: HTMLInputElement;
+  let renameDialog!: HTMLDialogElement,
+    filename!: HTMLInputElement,
+    deleteDialog!: HTMLDialogElement;
+  const [formError, setFormError] = createSignal("");
+  const [busy, setBusy] = createSignal(false);
+  const [deleting, setDeleting] =
+    createSignal<
+      Awaited<ReturnType<ReturnType<typeof workspace>["prepareDelete"]>>
+    >();
+  const [trashList, setTrashList] = createSignal<Deleted[]>([]);
+  const [undo, setUndo] = createSignal<{ entry: Deleted; dir: string }>();
   let editor!: HTMLTextAreaElement,
     reader!: HTMLDivElement,
     article!: HTMLElement,
@@ -83,13 +170,67 @@ function App() {
     scrollFrame = 0,
     inputPending = false;
   const notice = (s: string) => {
+    setUndo(undefined);
     setToast(s);
     clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => setToast(""), 2700);
   };
   const ws = workspace(notice, display, leaving);
   const current = ws.current;
+  const review = reviews(current, notice, focusPane);
+  function holdComment(d: Draft) {
+    if (!review.hasDraft(d)) return false;
+    ws.select(d);
+    review.setShown(true);
+    queueMicrotask(() =>
+      document.querySelector<HTMLTextAreaElement>(".review textarea")?.focus(),
+    );
+    notice("Save or cancel this comment first");
+    return true;
+  }
+  function closeTab(d = current()) {
+    if (review.saving()) return notice("Finishing your comment");
+    if (d && holdComment(d)) return;
+    void ws.closeTab(d).then(focusPane);
+  }
+  const [selection, setSelection] = createSignal<{
+    x: number;
+    y: number;
+    at: Anchor;
+  }>();
+  let marks: HTMLDivElement | undefined;
   const name = () => current()?.name ?? "";
+  const activeRef = () => (current() ? ws.token(current()!) : "");
+  const artifact = () => !!name() && !isMarkdown(name());
+  const [content, setContent] = createSignal("");
+  const [source, setSource] = createSignal(false);
+  function preview(raw: boolean) {
+    flushInput();
+    const d = current();
+    if (!d) return;
+    d.source = raw;
+    setSource(raw);
+    if (raw) {
+      editor.value = d.text;
+      editor.setSelectionRange(d.caret, d.caret);
+      editor.scrollTop = d.scroll;
+      editor.focus({ preventScroll: true });
+    } else {
+      d.caret = editor.selectionStart;
+      editor.value = "";
+    }
+  }
+  createEffect(
+    on(current, (d) => {
+      if (!d) {
+        setView(blank());
+        editor.value = "";
+        setWords(0);
+        setChars(0);
+        setContent("");
+      }
+    }),
+  );
   const headings = createMemo(() => view().blocks.filter((b) => b.heading));
   const visible = createMemo(() => {
     const hidden = folded();
@@ -110,37 +251,79 @@ function App() {
       ? ""
       : d.conflict
         ? "Disk changed"
-        : d.error
-          ? "Save failed"
-          : d.saving
-            ? "Saving…"
-            : ws.dirty(d)
-              ? "Unsaved"
-              : native
-                ? "Saved"
-                : "In browser";
+        : d.readonly
+          ? "Read only"
+          : d.error
+            ? "Save failed"
+            : d.saving
+              ? "Saving…"
+              : d.fresh
+                ? "New draft"
+                : ws.dirty(d)
+                  ? "Unsaved"
+                  : native
+                    ? "Saved"
+                    : "In browser";
   });
   function leaving(d: Draft) {
     flushInput();
-    d.caret = editor.selectionStart;
+    if ((isMarkdown(d.name) && mode() !== "Read") || d.source) {
+      d.caret = editor.selectionStart;
+      d.end = editor.selectionEnd;
+      d.direction = editor.selectionDirection;
+    }
   }
   function display(d: Draft, live: boolean) {
-    const pos = live ? editor.selectionStart : d.caret,
-      y = live ? editor.scrollTop : d.scroll;
+    position = undefined;
+    if (live) resetHistory(d);
     if (!live) {
+      setSelection(undefined);
+      setFloating(false);
+      setMenu("");
+    }
+    const editing = live && (isMarkdown(d.name) ? mode() !== "Read" : d.source);
+    const end = editing ? editor.selectionEnd : (d.end ?? d.caret);
+    const direction = editing ? editor.selectionDirection : d.direction;
+    const pos = editing ? editor.selectionStart : d.caret;
+    const y = editing ? editor.scrollTop : d.scroll;
+    if (!live) {
+      mirror.textContent = "";
       nodes.clear();
       setView(blank());
       setFolded(new Set<Block>());
       setActiveHeading(undefined);
       setParagraph(undefined);
     }
-    editor.value = d.text;
-    editor.setSelectionRange(pos, pos);
-    if (y) editor.scrollTop = y;
-    if (!live && mode() !== "Write") reader.scrollTop = 0;
+    if (!isMarkdown(d.name)) {
+      if (!live) {
+        if (d.fresh) d.source = true;
+        setSource(!!d.source);
+        editor.value = "";
+        setView(blank());
+      }
+      if (d.source) {
+        editor.value = d.text;
+        editor.setSelectionRange(pos, end, direction);
+        editor.scrollTop = y;
+        if (!live) editor.focus({ preventScroll: true });
+      }
+      setContent(d.text);
+      setChars(d.text.length);
+      return;
+    }
+    setContent("");
+    if (!live && d.mode) setMode(d.mode);
+    if (d.fresh) setMode("Write");
+    // Scroll writes can force a full text layout. Only restore visible panes,
+    // after changing their contents and updating the document status.
+    if (mode() !== "Read") {
+      editor.value = d.text;
+      editor.setSelectionRange(pos, end, direction);
+    } else if (!live) editor.value = "";
     update(d, live);
+    if (mode() !== "Read" && (y || live)) editor.scrollTop = y;
     if (!live) {
-      if (d.readScroll) reader.scrollTop = d.readScroll;
+      if (mode() !== "Write") reader.scrollTop = d.readScroll;
       focusPane();
     }
   }
@@ -166,6 +349,11 @@ function App() {
   }
   const counts = new WeakMap<Draft, { source: string; count: number }>();
   function update(d: Draft, live = false) {
+    if (!isMarkdown(d.name)) {
+      setContent(d.text);
+      setChars(d.text.length);
+      return;
+    }
     const text = d.text;
     if (mode() === "Write" && outline()) {
       if (view().source !== text) {
@@ -207,8 +395,7 @@ function App() {
             nodes.get(b)?.animate(
               [
                 {
-                  background:
-                    "color-mix(in srgb, var(--accent) 15%, transparent)",
+                  background: "var(--highlight-pulse)",
                 },
                 { background: "transparent" },
               ],
@@ -230,20 +417,67 @@ function App() {
     trackSelection();
     trackHeading();
   }
-  function flushInput() {
-    clearTimeout(defer);
-    if (!inputPending) return;
-    inputPending = false;
-    const d = current();
-    if (!d) return;
+  let before: EditorRange | undefined,
+    group = "",
+    pendingUpdate = false;
+  function beforeInput(e: InputEvent) {
+    if (e.inputType === "historyUndo" || e.inputType === "historyRedo") {
+      e.preventDefault();
+      editCommand(e.inputType === "historyRedo" ? "redo" : "undo");
+      return;
+    }
+    if (!inputPending) {
+      before = selectionOf(editor);
+      group = e.inputType;
+    }
+  }
+  function commitEditor(d: Draft, saveHistory: boolean) {
+    const value = editor.value;
+    if (saveHistory) record(d, value, before, selectionOf(editor), group);
+    before = undefined;
+    group = "";
     d.pending = false;
+    inputPending = false;
     ws.edit(
       d,
-      d.base?.includes("\r\n")
-        ? editor.value.replaceAll("\n", "\r\n")
-        : editor.value,
+      d.base?.includes("\r\n") ? value.replaceAll("\n", "\r\n") : value,
     );
-    update(d);
+    pendingUpdate = true;
+  }
+  function flushInput() {
+    clearTimeout(defer);
+    const d = current();
+    if (!d) return;
+    if (inputPending) commitEditor(d, true);
+    if (pendingUpdate) {
+      pendingUpdate = false;
+      update(d);
+    }
+  }
+  function editCommand(id: string) {
+    const d = current();
+    if (
+      !d ||
+      editor.readOnly ||
+      (artifact() && !source()) ||
+      (!artifact() && mode() === "Read")
+    )
+      return;
+    if (inputPending) commitEditor(d, true);
+    const undo = id === "undo" || id === "redo";
+    if (artifact() && !undo) return;
+    const initial = selectionOf(editor);
+    const change = undo
+      ? historyEdit(d, id === "redo")
+      : format(id, editor.value, initial);
+    if (!change) return;
+    apply(editor, change);
+    before = initial;
+    group = "command";
+    commitEditor(d, !undo);
+    clearTimeout(defer);
+    defer = window.setTimeout(flushInput, 0);
+    if (!undo && id === "link") editor.focus({ preventScroll: true });
   }
   function input() {
     const d = current();
@@ -256,33 +490,114 @@ function App() {
     defer = window.setTimeout(flushInput, 36);
   }
   function focusPane() {
-    if (modal() || menu()) return;
+    if (modal() || menu() || renameDialog?.open || deleteDialog?.open) return;
+    if (review.shown() && review.composer()) {
+      const input =
+        document.querySelector<HTMLTextAreaElement>(".review textarea");
+      if (input) {
+        input.focus({ preventScroll: true });
+        return;
+      }
+    }
+    if (artifact()) {
+      if (source()) editor.focus({ preventScroll: true });
+      else
+        document
+          .querySelector<HTMLElement>(
+            ".artifact [tabindex]:not([role=separator]),.artifact iframe",
+          )
+          ?.focus({ preventScroll: true });
+      return;
+    }
     if (mode() !== "Read") {
       if (document.activeElement !== editor)
         editor.focus({ preventScroll: true });
     } else reader.focus({ preventScroll: true });
   }
+  function visibleBlock(fraction: number) {
+    const box = reader.getBoundingClientRect(),
+      at = box.top + fraction * box.height;
+    let best: Block | undefined,
+      distance = Infinity;
+    for (const b of visible()) {
+      const rect = nodes.get(b)?.getBoundingClientRect();
+      if (!rect || rect.bottom < box.top) continue;
+      if (rect.top >= box.bottom) break;
+      const gap = Math.max(0, rect.top - at, at - rect.bottom);
+      if (gap < distance) {
+        best = b;
+        distance = gap;
+        if (!gap) break;
+      }
+    }
+    return best;
+  }
+  let position:
+    | { el: Element; top: number; y: number; width: number; height: number }
+    | undefined;
+  function rememberPosition() {
+    if (reader.scrollTop < 2) {
+      position = undefined;
+      return;
+    }
+    const hit = anchor();
+    if (!hit) {
+      position = undefined;
+      return;
+    }
+    const top = reader.getBoundingClientRect().top;
+    const next = hit.el.nextElementSibling;
+    const el =
+      next && hit.top < top - 1 && next.getBoundingClientRect().top - top < 90
+        ? next
+        : hit.el;
+    position = {
+      el,
+      top: el.getBoundingClientRect().top - top,
+      y: reader.scrollTop,
+      width: reader.clientWidth,
+      height: reader.scrollHeight,
+    };
+  }
+  function restorePosition() {
+    if (mode() === "Write" || artifact() || !current()) return;
+    if (
+      position?.el.isConnected &&
+      (position.width !== reader.clientWidth ||
+        position.height !== reader.scrollHeight ||
+        Math.abs(reader.scrollTop - position.y) < 2)
+    ) {
+      const drift =
+        position.el.getBoundingClientRect().top -
+        reader.getBoundingClientRect().top -
+        position.top;
+      if (Math.abs(drift) > 0.75) reader.scrollTop += drift;
+    }
+    const pinned = position;
+    rememberPosition();
+    if (
+      pinned &&
+      position?.el === pinned.el &&
+      document.documentElement.dataset.resizing
+    )
+      position.top = pinned.top;
+    trackHeading();
+  }
   function trackHeading() {
-    if (scrollFrame || mode() === "Write") return;
+    if (scrollFrame || mode() === "Write" || artifact()) return;
     scrollFrame = requestAnimationFrame(() => {
       scrollFrame = 0;
+      if (mode() === "Write" || artifact()) return;
+      if (
+        !position ||
+        (!document.documentElement.dataset.resizing &&
+          position.width === reader.clientWidth &&
+          position.height === reader.scrollHeight)
+      )
+        rememberPosition();
       const edge = reader.getBoundingClientRect().top + 110;
-      if (focus() && mode() === "Read") {
-        const box = reader.getBoundingClientRect();
-        const element = document
-          .elementFromPoint(
-            box.left + box.width / 2,
-            box.top + box.height * 0.38,
-          )
-          ?.closest(".block");
-        if (element) {
-          for (const [b, el] of nodes)
-            if (el === element) {
-              setParagraph(b);
-              break;
-            }
-        }
-      }
+      if (focus() && mode() === "Read") setParagraph(visibleBlock(0.36));
+      if (!outline()) return;
       let active: Block | undefined =
         headings().find((b) => b.depth === 2) ?? headings()[0];
       for (const b of headings()) {
@@ -301,10 +616,10 @@ function App() {
     });
   }
   function trackSelection() {
-    if (selectionFrame || mode() === "Read") return;
+    if (selectionFrame || mode() === "Read" || (!focus() && !outline())) return;
     selectionFrame = requestAnimationFrame(() => {
       selectionFrame = 0;
-      const start = editor.selectionStart;
+      const start = sourceOffset(editor.selectionStart);
       let active: Block | undefined;
       for (const b of view().blocks) {
         if (view().offsets.get(b)! > start) break;
@@ -314,8 +629,9 @@ function App() {
       if (!focus()) return;
       setParagraph(active);
       const text = editor.value;
-      const a = text.lastIndexOf("\n\n", Math.max(0, start - 2)) + 2;
-      const end = text.indexOf("\n\n", start);
+      const a =
+        text.lastIndexOf("\n\n", Math.max(0, editor.selectionStart - 2)) + 2;
+      const end = text.indexOf("\n\n", editor.selectionStart);
       mirror.textContent = text.slice(0, a === 1 ? 0 : a);
       const span = document.createElement("span");
       span.textContent =
@@ -326,33 +642,61 @@ function App() {
       editor.style.setProperty("--end", y + span.offsetHeight + "px");
     });
   }
-  function jump(b: Block) {
-    if (mode() === "Write") {
-      const at = view().offsets.get(b)!;
-      editor.setSelectionRange(at, at);
-      mirror.textContent = editor.value.slice(0, at);
-      const marker = document.createElement("span");
-      marker.textContent = "\u200b";
-      mirror.append(marker);
-      editor.scrollTop = marker.offsetTop - 48;
-      setFloating(false);
-      focusPane();
-      return;
+  function editorOffset(at: number) {
+    const text = current()?.text;
+    return text?.includes("\r\n")
+      ? text.slice(0, at).replaceAll("\r\n", "\n").length
+      : at;
+  }
+  function sourceOffset(at: number) {
+    const text = current()?.text;
+    return text?.includes("\r\n")
+      ? at + (editor.value.slice(0, at).match(/\n/g)?.length ?? 0)
+      : at;
+  }
+  function seekEditor(from: number, to = from) {
+    const at = editorOffset(from);
+    editor.setSelectionRange(at, editorOffset(to));
+    mirror.textContent = editor.value.slice(0, at);
+    const marker = document.createElement("span");
+    marker.textContent = "\u200b";
+    mirror.append(marker);
+    editor.scrollTop = marker.offsetTop - 48;
+  }
+  function jump(b: Block, at = view().offsets.get(b) ?? 0, length = 0) {
+    setFloating(false);
+    position = undefined;
+    if (mode() !== "Write") {
+      if (!nodes.has(b)) setFolded(new Set<Block>());
+      nodes.get(b)?.scrollIntoView({ block: "start", behavior: "instant" });
     }
-    if (!nodes.has(b)) setFolded(new Set<Block>());
-    nodes.get(b)?.scrollIntoView({ block: "start", behavior: "instant" });
+    if (mode() !== "Read") seekEditor(at, at + length);
     setActiveHeading(b);
     setParagraph(b);
-    setFloating(false);
     focusPane();
   }
   function changeMode(m: Mode) {
     flushInput();
     const old = mode();
+    position = undefined;
     const d = current();
     const ratio =
-      editor.scrollTop / Math.max(1, editor.scrollHeight - editor.clientHeight);
+      old === "Write" && m !== "Write"
+        ? editor.scrollTop /
+          Math.max(1, editor.scrollHeight - editor.clientHeight)
+        : 0;
     setFloating(false);
+    const readingPosition =
+      old === "Read" && m !== "Read" && reader.scrollTop > 0
+        ? anchor()
+        : undefined;
+    const readOffset = readingPosition
+      ? view().offsets.get(
+          visible()[
+            Array.prototype.indexOf.call(article.children, readingPosition.el)
+          ],
+        )
+      : undefined;
     if (old !== m && (m === "Write" || old === "Write")) {
       setView(blank());
       setFolded(new Set<Block>());
@@ -360,35 +704,405 @@ function App() {
       setActiveHeading(undefined);
     }
     setMode(m);
+    if (d && isMarkdown(d.name)) {
+      d.mode = m;
+      if (m === "Read" && old !== "Read") {
+        d.caret = editor.selectionStart;
+        d.end = editor.selectionEnd;
+        d.direction = editor.selectionDirection;
+        editor.value = "";
+      } else if (old === "Read" && m !== "Read") {
+        editor.value = d.text;
+        editor.setSelectionRange(d.caret, d.end ?? d.caret, d.direction);
+        if (d.scroll && !readingPosition) editor.scrollTop = d.scroll;
+      }
+    }
+    if (
+      readOffset !== undefined &&
+      editor.selectionStart === editor.selectionEnd
+    ) {
+      const normalized =
+        d?.text.slice(0, readOffset).replaceAll("\r\n", "\n").length ??
+        readOffset;
+      editor.setSelectionRange(normalized, normalized);
+      mirror.textContent = editor.value.slice(0, normalized);
+      const top = document.createElement("span");
+      top.textContent = "\u200b";
+      mirror.append(top);
+      editor.scrollTop = top.offsetTop - 48;
+    }
     if (!benchmarking) localStorage.setItem("mode", m);
     if (d) update(d);
     if (old === "Write" && m !== "Write")
       reader.scrollTop = ratio * (reader.scrollHeight - reader.clientHeight);
-    if (m === "Read" && focus()) setParagraph(visible()[0]);
+    if (m === "Read" && focus()) setParagraph(visibleBlock(0.36));
     focusPane();
   }
   function applyTheme(theme: string) {
-    document.documentElement.dataset.theme = theme;
     localStorage.setItem("theme", theme);
-    setDark(
-      theme === "dark" ||
-        (theme === "system" &&
-          matchMedia("(prefers-color-scheme:dark)").matches),
-    );
+    const active = paintTheme(theme);
+    setDark(active.dark);
+    setThemeName(theme === "system" ? "System" : active.label);
+    if (theme !== "system")
+      localStorage.setItem(active.dark ? "lastDark" : "lastLight", theme);
     if (native)
       void getCurrentWindow().setTheme(
         theme === "system" ? null : dark() ? "dark" : "light",
       );
   }
+  let returnFocus: HTMLElement | undefined, commandAnchor: Anchor | undefined;
+  function dismiss() {
+    const target = returnFocus;
+    returnFocus = undefined;
+    commandAnchor = undefined;
+    close();
+    if (target?.isConnected && target !== document.body)
+      target.focus({ preventScroll: true });
+  }
   function close() {
+    if (modal() === "themes") {
+      delete document.documentElement.dataset.preview;
+      paintTheme(savedTheme());
+    }
     setModal("");
     setMenu("");
     focusPane();
   }
-  function run(action: string) {
+  const anchors = createMemo(() => {
+    const notes = review.open();
+    const found = new Set<Block>();
+    if (notes.length) {
+      const doc = view();
+      for (const note of notes) {
+        if (!needle(note, doc.source)) continue;
+        const pos = locate(note, doc.source);
+        const last = pos + needle(note, doc.source).length;
+        for (const block of doc.blocks) {
+          const start = doc.offsets.get(block)!;
+          if (start >= last) break;
+          if (start + block.raw.length > pos) found.add(block);
+        }
+      }
+    }
+    return found;
+  });
+  function selectedAnchor() {
+    const d = current();
+    if (!d || artifact()) return;
+    const sel = window.getSelection();
+    if (
+      mode() !== "Write" &&
+      sel?.anchorNode &&
+      !sel.isCollapsed &&
+      sel.rangeCount > 0 &&
+      article.contains(sel.anchorNode)
+    ) {
+      const block = [...nodes.entries()].find(([, el]) =>
+        el.contains(sel.getRangeAt(0).startContainer),
+      )?.[0];
+      if (block) {
+        const range = sel.getRangeAt(0),
+          quote = sel.toString().trim();
+        const el = nodes.get(block)!;
+        const content = el.querySelector(".markup,pre code") ?? el;
+        const start = range.cloneRange();
+        start.selectNodeContents(content);
+        start.setEnd(range.startContainer, range.startOffset);
+        const read = (range: globalThis.Range) => {
+          const clone = range.cloneContents();
+          clone
+            .querySelectorAll("[aria-hidden=true]")
+            .forEach((n) => n.remove());
+          return clone.textContent ?? "";
+        };
+        const fragment = document.createRange();
+        fragment.selectNodeContents(content);
+        const offset =
+          read(start).length +
+          (sel.toString().length - sel.toString().trimStart().length);
+        const last = visible().find((b) =>
+          nodes.get(b)?.contains(range.endContainer),
+        );
+        let raw = block.raw,
+          rendered = read(fragment);
+        if (last && last !== block) {
+          const blocks = visible().slice(
+            visible().indexOf(block),
+            visible().indexOf(last) + 1,
+          );
+          rendered = blocks
+            .map((b) => {
+              const node = nodes.get(b)!;
+              const r = document.createRange();
+              r.selectNodeContents(
+                node.querySelector(".markup,pre code") ?? node,
+              );
+              return read(r);
+            })
+            .join("\n\n");
+          raw = d.text.slice(
+            view().offsets.get(block)!,
+            view().offsets.get(last)! + last.raw.length,
+          );
+        }
+        const span = sourceSlice(raw, rendered, offset, quote);
+        const result = makeAnchor(
+          d.text,
+          (view().offsets.get(block) ?? 0) + (span?.pos ?? 0),
+          quote || block.raw,
+        );
+        if (span && span.value !== result.quote) result.sourceText = span.value;
+        return result;
+      }
+    }
+    if (mode() === "Read") {
+      const clicked = paragraph(),
+        rect = clicked && nodes.get(clicked)?.getBoundingClientRect(),
+        box = reader.getBoundingClientRect();
+      const b =
+        rect && rect.bottom > box.top && rect.top < box.bottom
+          ? clicked
+          : visibleBlock(0.24);
+      if (b) return makeAnchor(d.text, view().offsets.get(b) ?? 0, b.raw);
+    }
+    const at = editor.selectionStart;
+    return makeAnchor(
+      d.text,
+      sourceOffset(at),
+      d.text.slice(sourceOffset(at), sourceOffset(editor.selectionEnd)),
+    );
+  }
+  function startReview(at = selectedAnchor()) {
+    if (current() && !current()?.root)
+      return notice("Choose a save location before adding comments");
+    if (current()?.fresh && !current()?.text)
+      return notice("Write something before adding a comment");
+    setSelection(undefined);
+    if (!at) return notice("Open a Markdown file to add comments");
+    if (modal()) close();
+    review.begin(at);
+  }
+  function reviewJump(note: Anchor) {
+    const text = current()?.text ?? "",
+      pos = locate(note, text),
+      length = needle(note, text).length;
+    if (!length)
+      notice("The quoted text has changed. Showing its previous location.");
+    if (mode() === "Write") {
+      seekEditor(pos, pos + length);
+      focusPane();
+      return;
+    }
+    const doc = view(),
+      b = doc.blocks.findLast((b) => doc.offsets.get(b)! <= pos);
+    if (b) jump(b, pos, length);
+  }
+  function showSelection(e: PointerEvent) {
+    const target = e.target as Element;
+    if (target.closest(".selection-note")) return;
+    setSelection(undefined);
+    const selected =
+      target === editor
+        ? editor.selectionStart !== editor.selectionEnd
+        : article.contains(target) && !window.getSelection()?.isCollapsed;
+    if (selected) {
+      const at = selectedAnchor();
+      if (at)
+        setSelection({
+          x: Math.max(6, Math.min(e.clientX, window.innerWidth - 130)),
+          y: Math.max(6, e.clientY - 48),
+          at,
+        });
+    }
+  }
+  createEffect(() => {
+    const d = current();
+    const notes = review.open();
+    if (!d || !notes.length || mode() === "Read") {
+      marks = undefined;
+      return;
+    }
+    ws.version();
+    const text = d.text.replaceAll("\r\n", "\n");
+    const ranges = notes
+      .map((n) => ({
+        at: editorOffset(locate(n, d.text)),
+        size: needle(n, d.text).replaceAll("\r\n", "\n").length,
+      }))
+      .filter((n) => n.size > 0)
+      .sort((a, b) => a.at - b.at);
+    queueMicrotask(() => {
+      if (!marks || current() !== d) return;
+      const fragment = document.createDocumentFragment();
+      let prev = 0;
+      for (const { at, size } of ranges) {
+        if (at < prev) continue;
+        const mark = document.createElement("mark");
+        mark.textContent = text.slice(at, at + size);
+        fragment.append(text.slice(prev, at), mark);
+        prev = at + size;
+      }
+      marks.replaceChildren(fragment);
+      marks.scrollTop = editor.scrollTop;
+    });
+  });
+  async function askDelete(target = activeRef()) {
     flushInput();
     close();
+    setSelection(undefined);
+    if (!target) return notice("Choose a file first");
+    if (review.saving())
+      return notice("Wait for your comment to finish saving");
+    const open = ws.lookup(target);
+    if (open && holdComment(open)) return;
+    try {
+      const request = await ws.prepareDelete(target);
+      if (request.tab?.conflict) {
+        ws.select(request.tab);
+        notice("Resolve the disk changes before deleting");
+        return;
+      }
+      setToast("");
+      setUndo(undefined);
+      setDeleting(request);
+      setFormError("");
+      deleteDialog.showModal();
+      deleteDialog.querySelector("button")?.focus();
+    } catch (e) {
+      notice(String(e));
+    }
+  }
+  async function confirmDelete() {
+    const target = deleting();
+    if (!target || busy()) return;
+    setBusy(true);
+    setFormError("");
+    try {
+      const entry = await ws.trash(target);
+      deleteDialog.close();
+      if (entry) {
+        notice("Moved " + base(entry.name) + " to Trash");
+        setUndo({ entry, dir: target.dir });
+        clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => setToast(""), 8500);
+      } else notice("Closed blank draft");
+    } catch (e) {
+      setFormError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function submitRename() {
+    if (busy()) return;
+    setBusy(true);
+    try {
+      const problem = await ws.rename(filename.value);
+      if (problem) {
+        setFormError(problem);
+        filename.focus();
+      } else renameDialog.close();
+    } finally {
+      setBusy(false);
+    }
+  }
+  function run(action: string) {
+    if (Object.hasOwn(editing, action)) {
+      if (
+        (action === "undo" || action === "redo") &&
+        document.activeElement !== editor &&
+        document.activeElement?.matches("input,textarea") &&
+        !modal()
+      ) {
+        document.execCommand(action);
+        return;
+      }
+      if (modal()) close();
+      editCommand(action);
+      return;
+    }
+    if (deleteDialog?.open || renameDialog?.open) {
+      if (action === "close" && !busy())
+        (deleteDialog.open ? deleteDialog : renameDialog).close();
+      return;
+    }
+    flushInput();
+    if (
+      !modal() &&
+      [
+        "files",
+        "commands",
+        "templates",
+        "themes",
+        "settings",
+        "copy",
+        "keys",
+        "trash",
+      ].includes(action)
+    ) {
+      returnFocus = document.activeElement as HTMLElement;
+      commandAnchor = action === "commands" ? selectedAnchor() : undefined;
+    }
+    if (action === "comment") {
+      setMenu("");
+      return startReview(modal() === "commands" ? commandAnchor : undefined);
+    }
+    close();
+    if (
+      !current() &&
+      [
+        "rename",
+        "save",
+        "delete",
+        "mode",
+        "copy",
+        "focus",
+        "outline",
+        "comment",
+        "feedback",
+      ].includes(action)
+    )
+      return;
+    if (action === "close-folder") return void ws.folder("close");
+    if (action === "delete") return void askDelete();
+    if (action === "reopen") return void ws.reopen();
+    if (action === "trash")
+      return void ws
+        .deleted()
+        .then((entries) => {
+          setTrashList(entries);
+          setModal("trash");
+        })
+        .catch((e) => notice(String(e)));
+    if (action.startsWith("restore:")) {
+      const entry = trashList()[Number(action.slice(8))];
+      if (entry) void ws.restoreDeleted(entry);
+      return;
+    }
+    if (action === "feedback") return void review.send();
     const d = current();
+    if (action.startsWith("theme:")) return applyTheme(action.slice(6));
+    if (action === "close") {
+      closeTab();
+      return;
+    }
+    if (action === "prev" || action === "next")
+      return ws.cycle(action === "next" ? 1 : -1);
+    if (action === "install") {
+      if (!native) return notice("Install the CLI from the desktop app");
+      void invoke<string>("install_cli")
+        .then((path) => notice("Installed " + path))
+        .catch((e) => notice(String(e)));
+      return;
+    }
+    if (artifact() && action.startsWith("mode:"))
+      return preview(action === "mode:Write");
+    if (artifact() && action === "mode") return preview(!source());
+    if (artifact() && (action === "copy" || action.startsWith("export:"))) {
+      void copy(content())
+        .then(() => notice("Source copied"))
+        .catch(() => notice("Couldn’t access clipboard"));
+      return;
+    }
     if (action.startsWith("open:")) return void ws.open(action.slice(5));
     if (action.startsWith("mode:")) return changeMode(action.slice(5) as Mode);
     if (action.startsWith("export:")) {
@@ -404,7 +1118,7 @@ function App() {
       return;
     }
     if (action === "new" || action.startsWith("template:")) {
-      changeMode("Write");
+      if (d && isMarkdown(d.name)) d.mode = mode();
       const title = action.slice(9);
       ws.create(
         templates[title] || "",
@@ -420,14 +1134,15 @@ function App() {
         break;
       case "rename":
         if (d) {
-          filename.value = base(d.name).slice(0, -3);
+          setFormError("");
+          filename.value = base(d.name).slice(0, base(d.name).lastIndexOf("."));
           renameDialog.showModal();
           filename.select();
         }
         break;
       case "save":
         if (d)
-          void ws.save(d).then((ok) => {
+          void ws.save(d, true).then((ok) => {
             if (ok) notice(native ? "Saved to disk" : "Saved in browser");
           });
         break;
@@ -437,21 +1152,30 @@ function App() {
       case "sidebar":
         localStorage.setItem("sidebar", String(setSidebar(!sidebar())));
         break;
-      case "outline":
-        if (!wide() || mode() === "Split") setFloating(!floating());
+      case "outline": {
+        const opening = !outline();
+        if (review.shown()) review.setShown(false);
+        if (!wide() || mode() === "Split") setFloating(opening);
         else {
           setFloating(false);
-          localStorage.setItem(
-            "outline",
-            String(setOutline(!outlineSetting())),
-          );
+          localStorage.setItem("outline", String(setOutline(opening)));
         }
         if (d) update(d);
-        if (outline())
-          document.querySelector<HTMLButtonElement>(".outline>button")?.focus();
+        if (opening) {
+          if (!headings().length) {
+            setFloating(false);
+            notice("Add a heading to use the outline");
+          } else
+            (
+              document.querySelector<HTMLButtonElement>(
+                ".outline>button[aria-current]",
+              ) ?? document.querySelector<HTMLButtonElement>(".outline>button")
+            )?.focus();
+        }
         break;
+      }
       case "theme":
-        applyTheme(dark() ? "light" : "dark");
+        applyTheme(toggleTheme());
         break;
       case "system":
         applyTheme("system");
@@ -463,13 +1187,10 @@ function App() {
         break;
       case "focus":
         setFocus(!focus());
-        setParagraph(
-          visible().find(
-            (b) => (nodes.get(b)?.getBoundingClientRect().top ?? 0) > 95,
-          ) ?? visible()[0],
-        );
+        if (mode() === "Read") setParagraph(visibleBlock(0.36));
         trackSelection();
         break;
+      case "themes":
       case "settings":
       case "templates":
       case "commands":
@@ -492,16 +1213,75 @@ function App() {
       document.querySelector<HTMLButtonElement>(".warning button")?.focus();
       return;
     }
+    if (e.isComposing) return;
+    if (e.key === "Escape" && modal()) {
+      e.preventDefault();
+      e.stopPropagation();
+      dismiss();
+      return;
+    }
+    if (e.key === "Escape" && document.documentElement.dataset.resizing) return;
+    if (e.key === "Escape") {
+      setSelection(undefined);
+      if (
+        floating() &&
+        !modal() &&
+        !menu() &&
+        !(e.target as Element)?.closest?.(".review")
+      ) {
+        setFloating(false);
+        focusPane();
+        e.preventDefault();
+        return;
+      }
+    }
+    if (floating() && e.target === editor && !e.metaKey && !e.ctrlKey)
+      setFloating(false);
+    if (e.target === editor && !editor.readOnly) {
+      const style = editingKey(e);
+      if (style && (!artifact() || style === "undo" || style === "redo")) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSelection(undefined);
+        editCommand(style);
+        return;
+      }
+    }
+    if (e.target === editor) {
+      if (selection()) setSelection(undefined);
+      if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        e.key !== "Escape" &&
+        !(current()?.conflict && e.key === "Tab")
+      ) {
+        if (!editor.readOnly) editKey(e, editor);
+        return;
+      }
+    }
+    if (
+      (e.target as Element)?.closest?.(".review textarea") &&
+      ["Escape", "Enter"].includes(e.key)
+    )
+      return;
     const action = shortcut(e);
-    if (renameDialog.open) return;
+    if (renameDialog.open || deleteDialog.open) {
+      if (action === "close") {
+        e.preventDefault();
+        run("close");
+      }
+      if (e.key === "Escape" && busy()) e.preventDefault();
+      return;
+    }
     if (action) {
       e.preventDefault();
       e.stopPropagation();
       run(action);
       return;
     }
-    if (e.key === "Escape" && (menu() || modal())) {
+    if (e.key === "Escape" && menu()) {
       e.preventDefault();
+      e.stopPropagation();
       close();
       return;
     }
@@ -532,44 +1312,131 @@ function App() {
   }
   async function quit() {
     flushInput();
+    if (busy() || review.saving())
+      return notice("A file operation is in progress");
+    if (ws.tabs().some(holdComment)) return;
     if (await ws.flush()) await invoke("finish");
   }
-  onMount(async () => {
-    applyTheme(document.documentElement.dataset.theme || "system");
-    matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () => {
-      if (localStorage.getItem("theme") === "system") applyTheme("system");
+  onMount(() => {
+    const geometry = new ResizeObserver(restorePosition);
+    geometry.observe(reader);
+    geometry.observe(article);
+    onCleanup(() => geometry.disconnect());
+    const sizes = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === stage) {
+          if (entry.contentRect.width > 0)
+            setPaneWidth(entry.contentRect.width);
+        } else setStageHeight(entry.contentRect.height);
+      }
     });
-    window.addEventListener("keydown", keydown, true);
-    window.addEventListener("resize", () => {
-      setWidth(window.innerWidth);
-      trackSelection();
+    sizes.observe(stage);
+    sizes.observe(stage.parentElement!);
+    onCleanup(() => sizes.disconnect());
+    const ctrl = new AbortController(),
+      signal = ctrl.signal;
+    const handlers: (() => void)[] = [];
+    onCleanup(() => {
+      ctrl.abort();
+      handlers.forEach((f) => f());
+      clearTimeout(toastTimer);
+      clearTimeout(defer);
+      cancelAnimationFrame(selectionFrame);
+      cancelAnimationFrame(scrollFrame);
     });
-    document.addEventListener("selectionchange", trackSelection);
-    document.addEventListener("pointerdown", (e) => {
-      if (!(e.target as Element).closest(".pop-anchor")) setMenu("");
+    applyTheme(savedTheme());
+    matchMedia("(prefers-color-scheme:dark)").addEventListener(
+      "change",
+      () => {
+        if (savedTheme() === "system" && modal() !== "themes")
+          applyTheme("system");
+      },
+      { signal },
+    );
+    document.addEventListener("pointerup", showSelection, { signal });
+    document.addEventListener("scroll", () => setSelection(undefined), {
+      capture: true,
+      signal,
     });
-    window.addEventListener("blur", () => {
-      flushInput();
-      if (current()) void ws.save(current()!);
-    });
-    await Promise.all([
+    window.addEventListener("keydown", keydown, { capture: true, signal });
+    window.addEventListener(
+      "resize",
+      () => {
+        setWidth(window.innerWidth);
+        trackSelection();
+      },
+      { signal },
+    );
+    document.addEventListener("selectionchange", trackSelection, { signal });
+    document.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (!(e.target as Element).closest(".pop-anchor")) setMenu("");
+        if (
+          floating() &&
+          !modal() &&
+          !(e.target as Element).closest(".outline-panel,.outline-toggle")
+        )
+          setFloating(false);
+      },
+      { signal },
+    );
+    window.addEventListener(
+      "blur",
+      () => {
+        flushInput();
+        if (current()) void ws.save(current()!);
+      },
+      { signal },
+    );
+    const keep = (f: () => void) => {
+      if (signal.aborted) f();
+      else handlers.push(f);
+    };
+    void Promise.all([
       ws.folder(),
       ...(native
         ? [
             ws.watch(),
-            listen<string>("menu-action", (e) => run(e.payload)),
-            listen("request-quit", quit),
+            listen<string>("menu-action", ({ payload }) => {
+              if (
+                (payload === "undo" || payload === "redo") &&
+                document.activeElement !== editor &&
+                document.activeElement?.matches("input,textarea")
+              ) {
+                document.execCommand(payload);
+                return;
+              }
+              run(payload);
+            }).then(keep),
+            listen("request-quit", quit).then(keep),
           ]
         : []),
-    ]);
-    if (benchmarking) {
-      await invoke("report", {
-        data: { stage: "ready", focus: document.activeElement === editor },
-      });
-      void import("../bench/client")
-        .then((m) => m.start(ws, run, changeMode))
-        .catch((err) => invoke("report", { data: { error: String(err) } }));
-    }
+    ]).then(async () => {
+      if (native) {
+        await getCurrentWindow().show();
+        await getCurrentWindow().setFocus();
+        focusPane();
+      }
+      if (benchmarking) {
+        const verifyOnly = await invoke<boolean>("report", {
+          data: {
+            stage: "ready",
+            focus: document.activeElement === editor,
+            visibility: document.visibilityState,
+            appMs: performance.now() - mountStart,
+            pageMs: performance.now(),
+          },
+        });
+        if (await invoke<string>("scenario")) {
+          await (await import("../bench/flow")).flow(ws, run);
+          return;
+        }
+        void import("../bench/client")
+          .then((m) => m.start(ws, run, changeMode, verifyOnly))
+          .catch((err) => invoke("report", { data: { error: String(err) } }));
+      }
+    });
   });
   function blockClick(e: MouseEvent, b: Block) {
     setParagraph(b);
@@ -590,14 +1457,13 @@ function App() {
         );
         if (b) jump(b);
       } else if (href)
-        void import("./clipboard")
-          .then((m) => m.copy(href))
+        void copy(href)
           .then(() => notice("Link copied"))
           .catch(() => notice("Couldn’t copy link"));
     }
     if (target instanceof HTMLInputElement) {
       const d = current();
-      if (!d || view().source !== d.text) {
+      if (!d || d.readonly || view().source !== d.text) {
         e.preventDefault();
         return;
       }
@@ -605,8 +1471,27 @@ function App() {
       const text = toggleTask(view(), b, i),
         at = view().offsets.get(b);
       const y = reader.scrollTop;
+      const range =
+        mode() === "Read"
+          ? {
+              start: d.caret,
+              end: d.end ?? d.caret,
+              direction: d.direction ?? "none",
+            }
+          : selectionOf(editor);
+      record(d, text.replaceAll("\r\n", "\n"), range, range, "checkbox");
       ws.edit(d, text, true);
-      editor.value = text;
+      if (mode() !== "Read") {
+        const { selectionStart, selectionEnd, selectionDirection, scrollTop } =
+          editor;
+        editor.value = text;
+        editor.setSelectionRange(
+          selectionStart,
+          selectionEnd,
+          selectionDirection,
+        );
+        editor.scrollTop = scrollTop;
+      }
       update(d, true);
       reader.scrollTop = y;
       const next = view().blocks.find((n) => view().offsets.get(n) === at);
@@ -620,13 +1505,27 @@ function App() {
   function BlockNode(p: { block: Block }) {
     const b = p.block;
     const closed = () => folded().has(b);
+    if (b.tasks?.length)
+      onMount(() => {
+        for (const input of nodes.get(b)?.querySelectorAll("input") ?? [])
+          input.setAttribute(
+            "aria-label",
+            input.closest("li")?.textContent?.trim() || "Toggle task",
+          );
+      });
     if (b.html.includes("<img "))
-      onMount(() => onCleanup(loadImages(nodes.get(b)!, ws.root(), name())));
+      onMount(() =>
+        onCleanup(loadImages(nodes.get(b)!, current()?.root ?? "", name())),
+      );
     onCleanup(() => nodes.delete(b));
     return (
       <div
         class="block"
-        classList={{ dim: focus() && paragraph() !== b, heading: !!b.heading }}
+        classList={{
+          reviewed: anchors().has(b),
+          dim: focus() && paragraph() !== b,
+          heading: !!b.heading,
+        }}
         ref={(el) => nodes.set(b, el)}
         onClick={(e) => blockClick(e, b)}
       >
@@ -647,36 +1546,51 @@ function App() {
           </button>
         </Show>
         {b.code !== undefined ? (
-          <Card block={b} notice={notice} />
+          b.lang === "mermaid" ? (
+            <Diagram code={b.code} />
+          ) : (
+            <Card block={b} notice={notice} />
+          )
         ) : (
           <div class="markup" innerHTML={b.html} />
         )}
       </div>
     );
   }
-  function split(e: PointerEvent) {
-    const target = e.currentTarget as HTMLElement;
-    target.focus({ preventScroll: true });
-    target.setPointerCapture(e.pointerId);
-    const bounds = stage.getBoundingClientRect();
-    let frame = 0,
-      x = e.clientX;
-    target.onpointermove = (evt) => {
-      x = evt.clientX;
-      if (!frame)
-        frame = requestAnimationFrame(() => {
-          stage.style.setProperty(
-            "--split",
-            Math.min(
-              72,
-              Math.max(28, ((x - bounds.left) / bounds.width) * 100),
-            ) + "%",
-          );
-          frame = 0;
-        });
-    };
-    target.onlostpointercapture = () => (target.onpointermove = null);
-  }
+  createEffect(
+    on(wide, (enough) => {
+      if (enough && floating() && mode() !== "Split") {
+        setOutline(true);
+        setFloating(false);
+      }
+    }),
+  );
+  createEffect(
+    on(outline, (enabled) => {
+      const d = current();
+      if (d && isMarkdown(d.name) && mode() === "Write" && !inputPending)
+        update(d);
+      if (enabled) trackHeading();
+    }),
+  );
+  createEffect(
+    on(
+      () => [activeHeading(), outline(), outlinePanel.value()],
+      () => {
+        if (!outline()) return;
+        const item = document.querySelector<HTMLElement>(
+          ".outline>[aria-current]",
+        );
+        if (!item) return;
+        const nav = item.parentElement!;
+        if (nav.contains(document.activeElement)) return;
+        const top =
+          item.getBoundingClientRect().top - nav.getBoundingClientRect().top;
+        if (top < 42 || top + item.offsetHeight > nav.clientHeight - 12)
+          nav.scrollTop += top - nav.clientHeight * 0.4;
+      },
+    ),
+  );
   const outlineItems = createMemo(() =>
     headings().filter(
       (b) => b.depth !== 1 || !headings().some((h) => h.depth === 2),
@@ -691,17 +1605,23 @@ function App() {
     <div class="shell" data-face={face()} data-mode={mode()}>
       <Show when={sidebar()}>
         <Sidebar
+          panel={filesPanel}
+          theme={themeName()}
           root={ws.root()}
           files={ws.files()}
-          active={name()}
+          active={activeRef()}
+          external={ws.external()}
+          title={ws.title}
+          remove={(n) => void askDelete(n)}
           open={(n) => {
             flushInput();
-            void ws.open(n);
+            if (n === activeRef()) focusPane();
+            else void ws.open(n);
           }}
           run={run}
           status={(n) => {
             ws.version();
-            const d = ws.drafts.get(n);
+            const d = ws.lookup(n);
             return d?.conflict ? "!" : d && ws.dirty(d) ? "•" : "";
           }}
         />
@@ -713,79 +1633,140 @@ function App() {
               <PanelLeft size={17} />
             </button>
           </Show>
-          <div class="path">
-            <button title="Open folder" onClick={() => run("pick")}>
-              <FolderOpen size={16} />
-              <span>{name().split("/").at(-2) || base(ws.root())}</span>
-            </button>
-            <ChevronRight size={13} />
-            <button title="Quick open  ⌘P" onClick={() => run("files")}>
-              {base(name()) || "Kern"}
-            </button>
-          </div>
-          <div class="modes">
-            <For each={modes}>
-              {(m) => (
-                <button
-                  title={m + "  ⌘E"}
-                  aria-label={m}
-                  aria-pressed={mode() === m}
-                  onClick={() => changeMode(m)}
-                >
-                  {m === "Write" ? (
-                    <PenLine />
-                  ) : m === "Split" ? (
-                    <Columns2 />
-                  ) : (
-                    <BookOpen />
-                  )}
-                  <span>{m}</span>
+          <Show
+            when={current()}
+            fallback={
+              <div class="empty-tools">
+                <button title="Switch theme" onClick={() => run("themes")}>
+                  <PaletteIcon size={16} />
+                  {themeName()}
                 </button>
-              )}
-            </For>
-          </div>
-          <div class="pop-anchor copy">
-            <button
-              title="Copy as Rich Text"
-              onClick={() => run("export:Rich Text")}
-            >
-              <Copy size={15} /> Copy
-            </button>
-            <button
-              aria-label="Copy options"
-              title="Copy as…  ⇧⌘C"
-              onClick={() => pop("copy")}
-            >
-              <ChevronDown size={13} />
-            </button>
-            <Show when={menu() === "copy"}>
-              <div class="popover">
-                <For each={["Rich Text", "HTML", "Markdown"]}>
-                  {(format) => (
-                    <button onClick={() => run("export:" + format)}>
-                      Copy as {format}
+              </div>
+            }
+          >
+            <div class="path">
+              <button title="Open folder" onClick={() => run("pick")}>
+                <FolderOpen size={16} />
+                <span>{base(ws.root()) || "Open Editors"}</span>
+              </button>
+              <ChevronRight size={13} />
+              <button title="Quick open  ⌘P" onClick={() => run("files")}>
+                {current() ? ws.label(current()!) : "Kern"}
+              </button>
+            </div>
+            <div class="modes">
+              <Show
+                when={!artifact()}
+                fallback={
+                  <>
+                    <button
+                      aria-pressed={!source()}
+                      onClick={() => preview(false)}
+                    >
+                      Preview
+                    </button>
+                    <button
+                      aria-pressed={source()}
+                      onClick={() => preview(true)}
+                    >
+                      Source
+                    </button>
+                  </>
+                }
+              >
+                <For each={modes}>
+                  {(m) => (
+                    <button
+                      title={m + "  ⌘E"}
+                      aria-label={m}
+                      aria-pressed={mode() === m}
+                      onClick={() => changeMode(m)}
+                    >
+                      {m === "Write" ? (
+                        <PenLine />
+                      ) : m === "Split" ? (
+                        <Columns2 />
+                      ) : (
+                        <BookOpen />
+                      )}
+                      <span>{m}</span>
                     </button>
                   )}
                 </For>
-              </div>
+              </Show>
+            </div>
+            <Show when={review.open().length > 0}>
+              <button
+                class="feedback"
+                title="Copy Comments as Agent Feedback"
+                onClick={() => void review.send()}
+              >
+                <MessageSquare size={14} />
+                {review.open().length} · Copy feedback
+              </button>
             </Show>
-          </div>
+            <div class="pop-anchor copy">
+              <button
+                title={artifact() ? "Copy source" : "Copy as Rich Text"}
+                onClick={() => run("export:Rich Text")}
+              >
+                <Copy size={15} /> Copy
+              </button>
+              <Show when={!artifact()}>
+                <button
+                  aria-label="Copy options"
+                  title="Copy as…  ⇧⌘C"
+                  onClick={() => pop("copy")}
+                >
+                  <ChevronDown size={13} />
+                </button>
+              </Show>
+              <Show when={menu() === "copy"}>
+                <div class="popover">
+                  <For each={["Rich Text", "HTML", "Markdown"]}>
+                    {(format) => (
+                      <button onClick={() => run("export:" + format)}>
+                        Copy as {format}
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Show>
+            </div>
+          </Show>
           <div class="pop-anchor">
             <button aria-label="More options" onClick={() => pop("more")}>
               <Ellipsis size={19} />
             </button>
             <Show when={menu() === "more"}>
               <div class="popover">
-                <button onClick={() => run("rename")}>Rename file…</button>
-                <button onClick={() => run("outline")}>
-                  <List />
-                  Outline
+                <Show when={current() && !artifact()}>
+                  <button onClick={() => run("comment")}>Add comment</button>
+
+                  <button onClick={() => run("outline")}>
+                    <List />
+                    Outline
+                  </button>
+                  <button onClick={() => run("focus")}>
+                    <Scan />
+                    Focus mode
+                  </button>
+                </Show>
+                <Show when={current()}>
+                  <button onClick={() => run("rename")}>Rename file…</button>
+                  <button class="danger" onClick={() => run("delete")}>
+                    Delete file…
+                  </button>
+                </Show>
+                <Show when={ws.root()}>
+                  <button onClick={() => run("close-folder")}>
+                    Close Folder
+                  </button>
+                </Show>
+                <button onClick={() => run("trash")}>
+                  Restore deleted file…
                 </button>
-                <button onClick={() => run("focus")}>
-                  <Scan />
-                  Focus mode
-                </button>
-                <button onClick={() => run("theme")}>
+                <button onClick={() => run("themes")}>
                   {dark() ? <Sun /> : <Moon />}Switch theme
                 </button>
                 <button onClick={() => run("keys")}>Keyboard shortcuts</button>
@@ -794,13 +1775,22 @@ function App() {
             </Show>
           </div>
         </header>
+        <Tabs ws={ws} close={closeTab} focus={focusPane} />
         <Show
           when={saveState() === "Disk changed" || saveState() === "Save failed"}
         >
           <div class="warning">
-            {current()?.error || "File changed on disk. Your draft is intact."}
+            <span>
+              {current()?.error ||
+                (current()?.missing
+                  ? "File removed from disk. This tab has the last copy."
+                  : "File changed on disk. Your draft is intact.")}
+            </span>
+            <Show when={current()?.error}>
+              <button onClick={() => run("save")}>Retry save</button>
+            </Show>
             <button onClick={() => void ws.recover(true)}>Save a copy</button>
-            <Show when={current()?.conflict}>
+            <Show when={current()?.conflict && !current()?.missing}>
               <button onClick={() => void ws.recover(false)}>
                 Use disk version
               </button>
@@ -809,193 +1799,381 @@ function App() {
         </Show>
         <section
           class="stage"
-          ref={stage}
-          classList={{ outlined: outline() && !!outlineItems().length }}
+          classList={{
+            artifacts: artifact(),
+            source: source(),
+            outlined: outline() && !!outlineItems().length,
+          }}
         >
-          <div class="editor">
-            <textarea
-              ref={editor}
-              aria-label="Markdown editor"
-              classList={{ focused: focus() }}
-              placeholder="Start writing…"
-              spellcheck={false}
-              autocapitalize="off"
-              autocomplete="off"
-              autocorrect="off"
-              readOnly={!current() || ws.picking()}
-              onInput={input}
-              onBlur={flushInput}
-              onScroll={() => {
-                if (current() && mode() !== "Read")
-                  current()!.scroll = editor.scrollTop;
-                trackSelection();
-              }}
-            />
-            <div aria-hidden="true" ref={mirror} class="mirror" />
-          </div>
-          <Show when={mode() === "Split"}>
+          <div ref={stage} class="panes" hidden={!current()}>
+            <Show when={artifact() && !source() ? current() : undefined} keyed>
+              {(d) => <Artifact doc={d} text={content()} notice={notice} />}
+            </Show>
             <div
-              class="divider"
-              role="separator"
-              aria-label="Resize split"
-              tabIndex={0}
-              onPointerDown={split}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-                  const left =
-                    parseFloat(stage.style.getPropertyValue("--split")) || 50;
-                  stage.style.setProperty(
-                    "--split",
-                    Math.max(
-                      28,
-                      Math.min(72, left + (e.key === "ArrowLeft" ? -3 : 3)),
-                    ) + "%",
-                  );
-                }
+              class="editor"
+              style={{
+                width:
+                  mode() === "Split" && !artifact()
+                    ? (splitPanel.value() / paneWidth()) * 100 + "%"
+                    : undefined,
               }}
-            />
-          </Show>
-          <div
-            ref={reader}
-            class="reader"
-            tabIndex={0}
-            onScroll={() => {
-              if (current() && mode() !== "Write")
-                current()!.readScroll = reader.scrollTop;
-              trackHeading();
-            }}
-          >
-            <article ref={article}>
-              <Show when={mode() !== "Write"}>
-                <For each={visible()}>{(b) => <BlockNode block={b} />}</For>
+            >
+              <textarea
+                ref={editor}
+                aria-label={artifact() ? "Artifact source" : "Markdown editor"}
+                classList={{ focused: focus() }}
+                placeholder="Start writing…"
+                spellcheck={false}
+                autocapitalize="off"
+                autocomplete="off"
+                autocorrect="off"
+                readOnly={!current() || ws.picking() || current()?.readonly}
+                onBeforeInput={beforeInput}
+                onInput={input}
+                onBlur={flushInput}
+                onScroll={() => {
+                  if (current() && (mode() !== "Read" || artifact()))
+                    current()!.scroll = editor.scrollTop;
+                  if (marks) marks.scrollTop = editor.scrollTop;
+                  trackSelection();
+                }}
+              />
+              <Show when={review.open().length && mode() !== "Read"}>
+                <div class="mirror marks" aria-hidden="true" ref={marks} />
               </Show>
-              <Show when={empty() && current()}>
-                <button class="blank" onClick={() => changeMode("Write")}>
-                  Start writing…
-                </button>
-              </Show>
-            </article>
+              <div aria-hidden="true" ref={mirror} class="mirror" />
+            </div>
+            <Show when={current() && !artifact() && mode() === "Split"}>
+              <Resize
+                panel={splitPanel}
+                side="left"
+                extra="divider"
+                label="Resize split"
+              />
+            </Show>
+            <div
+              ref={reader}
+              class="reader"
+              tabIndex={0}
+              onScroll={() => {
+                if (current() && mode() !== "Write")
+                  current()!.readScroll = reader.scrollTop;
+                trackHeading();
+              }}
+            >
+              <article ref={article}>
+                <Show when={mode() !== "Write"}>
+                  <For each={visible()}>{(b) => <BlockNode block={b} />}</For>
+                </Show>
+                <Show when={empty() && current()}>
+                  <button class="blank" onClick={() => changeMode("Write")}>
+                    Start writing…
+                  </button>
+                </Show>
+              </article>
+            </div>
           </div>
           <Show when={!current() && !ws.picking()}>
             <div class="welcome">
-              <h2>Your notebook is open</h2>
-              <button onClick={() => run("new")}>
-                New draft <kbd>⌘ N</kbd>
-              </button>
-              <button onClick={() => run("pick")}>Open folder…</button>
-            </div>
-          </Show>
-          <Show when={outline() && outlineItems().length > 0}>
-            <nav class="outline" aria-label="Outline">
-              <div>
-                On this page
-                <button title="Hide outline" onClick={() => run("outline")}>
-                  <X size={13} />
+              <div class="start">
+                <div class="signature">
+                  <Mark size={43} />
+                  <h1>Kern</h1>
+                </div>
+                <Show when={ws.files().length}>
+                  <button onClick={() => run("files")}>
+                    <Search />
+                    Quick open<kbd>⌘ P</kbd>
+                  </button>
+                </Show>
+                <button onClick={() => run("new")}>
+                  <SquarePen />
+                  New draft<kbd>⌘ N</kbd>
+                </button>
+                <button onClick={() => run("templates")}>
+                  <LayoutTemplate />
+                  New from template<kbd>⇧ ⌘ N</kbd>
+                </button>
+                <hr />
+                <button onClick={() => run("file")}>
+                  <FileText />
+                  Open file…<kbd>⌘ O</kbd>
+                </button>
+                <button onClick={() => run("pick")}>
+                  <FolderOpen />
+                  Open folder…<kbd>⌥ ⌘ O</kbd>
                 </button>
               </div>
-              <For each={outlineItems()}>
-                {(b) => (
-                  <button
-                    style={{
-                      "padding-left":
-                        13 + Math.max(0, b.depth! - 2) * 11 + "px",
-                    }}
-                    aria-current={
-                      activeHeading() === b ? "location" : undefined
-                    }
-                    onClick={() => jump(b)}
-                  >
-                    {b.heading}
+            </div>
+          </Show>
+          <Show when={review.shown() && !artifact()}>
+            <Review
+              dockedBelow={bottomReview()}
+              panel={bottomReview() ? bottomPanel : reviewPanel}
+              model={review}
+              jump={reviewJump}
+              add={() => startReview()}
+            />
+          </Show>
+          <Show when={outline() && outlineItems().length > 0}>
+            <div
+              class="outline-panel"
+              classList={{ floating: !wide() || mode() === "Split" }}
+              style={{ width: outlinePanel.value() + "px" }}
+            >
+              <Resize
+                side="right"
+                panel={outlinePanel}
+                label="Resize outline"
+              />
+              <nav class="outline" aria-label="Outline">
+                <div>
+                  On this page
+                  <button title="Hide outline" onClick={() => run("outline")}>
+                    <X size={13} />
                   </button>
-                )}
-              </For>
-            </nav>
+                </div>
+                <For each={outlineItems()}>
+                  {(b) => (
+                    <button
+                      style={{
+                        "padding-left":
+                          13 + Math.max(0, b.depth! - 2) * 11 + "px",
+                      }}
+                      aria-current={
+                        activeHeading() === b ? "location" : undefined
+                      }
+                      onClick={() => jump(b)}
+                    >
+                      {b.heading}
+                    </button>
+                  )}
+                </For>
+              </nav>
+            </div>
           </Show>
         </section>
-        <footer class="status">
-          <span
-            class="saved"
-            title={native ? ws.root() + "/" + name() : "Browser preview"}
-          >
-            {saveState() === "Saved" && <Check size={14} />}
-            {saveState()}
-          </span>
-          <span>{words().toLocaleString()} words</span>
-          <span class="chars">{chars().toLocaleString()} chars</span>
-          <span>{Math.ceil(words() / 225)} min read</span>
-          <div class="space" />
-          <Show when={mode() !== "Write"}>
+        <Show when={current()}>
+          <footer class="status">
             <span
-              class="watch"
-              title={native ? "Watching for file changes" : "Browser preview"}
+              class="saved"
+              title={native ? activeRef() : "Browser preview"}
             >
-              <Radio size={14} />
-              {native ? "Live · " : ""}
-              {mode()}
+              {saveState() === "Saved" && <Check size={14} />}
+              {saveState()}
             </span>
-          </Show>
-          <button
-            title="Toggle typography"
-            onClick={() => run(face() === "serif" ? "sans" : "serif")}
-          >
-            <Type size={15} />
-            {face() === "serif" ? "Serif" : "Sans"}
-          </button>
-          <button
-            title="Focus mode  ⇧⌘F"
-            aria-pressed={focus()}
-            onClick={() => run("focus")}
-          >
-            <Scan size={14} />
-            Focus
-          </button>
-          <button
-            title="Outline  ⇧⌘O"
-            aria-pressed={outline()}
-            onClick={() => run("outline")}
-          >
-            <List size={16} />
-            Outline
-          </button>
-        </footer>
+            <Show
+              when={!artifact()}
+              fallback={<span>{chars().toLocaleString()} chars</span>}
+            >
+              <span>{words().toLocaleString()} words</span>
+              <span class="chars">{chars().toLocaleString()} chars</span>
+              <span>{Math.ceil(words() / 225)} min read</span>
+            </Show>
+            <div class="space" />
+            <Show when={mode() !== "Write" || artifact()}>
+              <span
+                class="watch"
+                title={native ? "Watching for file changes" : "Browser preview"}
+              >
+                <Radio size={14} />
+                {native ? "Live · " : ""}
+                {artifact() ? (source() ? "Source" : "Preview") : mode()}
+              </span>
+            </Show>
+            <Show when={!artifact()}>
+              <button
+                aria-pressed={review.shown()}
+                title="Review comments"
+                onClick={() =>
+                  review.notes().length || review.composer()
+                    ? (review.setShown(!review.shown()),
+                      queueMicrotask(focusPane))
+                    : startReview()
+                }
+              >
+                <MessageSquare size={14} />
+                Comments
+              </button>
+              <button
+                title="Toggle typography"
+                onClick={() => run(face() === "serif" ? "sans" : "serif")}
+              >
+                <Type size={15} />
+                {face() === "serif" ? "Serif" : "Sans"}
+              </button>
+              <button
+                title="Focus mode  ⇧⌘F"
+                aria-pressed={focus()}
+                onClick={() => run("focus")}
+              >
+                <Scan size={14} />
+                Focus
+              </button>
+              <button
+                class="outline-toggle"
+                title="Outline  ⇧⌘O"
+                aria-pressed={outline() && !!outlineItems().length}
+                onClick={() => run("outline")}
+              >
+                <List size={16} />
+                Outline
+              </button>
+            </Show>
+          </footer>
+        </Show>
       </main>
       <Show when={modal()} keyed>
         {(type) => (
           <Palette
             type={type}
-            files={ws.files()}
+            hasFile={!!current()}
+            folder={!!ws.root()}
+            feedback={review.open().length > 0}
+            theme={themeName()}
+            files={ws.quick()}
+            writing={
+              !artifact() &&
+              mode() !== "Read" &&
+              !!current() &&
+              !current()?.readonly
+            }
+            artifact={artifact()}
+            deleted={trashList()}
             selected={[
+              "theme:" + savedTheme(),
               face(),
               focus() ? "focus" : "",
               outline() ? "outline" : "",
               sidebar() ? "sidebar" : "",
             ]}
             run={run}
-            close={close}
+            close={dismiss}
           />
         )}
       </Show>
-      <dialog ref={renameDialog} class="rename" onClose={focusPane}>
+      <Show when={selection()}>
+        {(sel) => (
+          <button
+            class="selection-note"
+            style={{ top: sel().y + "px", left: sel().x + "px" }}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => startReview(sel().at)}
+          >
+            <MessageSquarePlus size={14} />
+            Comment
+          </button>
+        )}
+      </Show>
+      <dialog
+        class="rename deletion"
+        aria-label="Delete file"
+        ref={deleteDialog}
+        onCancel={(e) => {
+          if (busy()) e.preventDefault();
+        }}
+        onClose={() => {
+          if (!deleteDialog.open) {
+            setDeleting();
+            focusPane();
+          }
+        }}
+      >
+        <Show when={deleting()}>
+          {(target) => (
+            <>
+              <h2>
+                {target().tab?.fresh
+                  ? "Close blank draft?"
+                  : !target().dir
+                    ? "Discard unsaved draft?"
+                    : "Move to Trash?"}
+              </h2>
+              <strong>{target().dir ? target().path : target().name}</strong>
+              <p>
+                {target().tab?.fresh
+                  ? "This draft is empty and has never been saved."
+                  : !target().dir
+                    ? "This draft has no file on disk. Discarding it cannot be undone."
+                    : "Kern moves this file and its saved comments to .kern/trash in this folder. Restore it anytime from the command palette."}
+              </p>
+              <Show
+                when={target().dir && target().tab && ws.dirty(target().tab!)}
+              >
+                <p>Your edits will be saved before the move.</p>
+              </Show>
+              <Show when={formError()}>
+                <p role="alert">{formError()}</p>
+              </Show>
+              <footer>
+                <button disabled={busy()} onClick={() => deleteDialog.close()}>
+                  Cancel
+                </button>
+                <button
+                  class="confirm"
+                  disabled={busy()}
+                  onClick={() => void confirmDelete()}
+                >
+                  {target().tab?.fresh
+                    ? "Close draft"
+                    : !target().dir
+                      ? "Discard draft"
+                      : "Move to Trash"}
+                </button>
+              </footer>
+            </>
+          )}
+        </Show>
+      </dialog>
+      <dialog
+        aria-label="Rename file"
+        ref={renameDialog}
+        class="rename"
+        onClose={focusPane}
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void ws.rename(filename.value);
-            renameDialog.close();
+            void submitRename();
           }}
         >
           <label>
-            Rename Markdown file
-            <input ref={filename} required aria-label="File name" />
+            Rename file
+            <input
+              ref={filename}
+              required
+              disabled={busy()}
+              onInput={() => setFormError("")}
+              aria-label="File name"
+            />
           </label>
-          <button type="button" onClick={() => renameDialog.close()}>
+          <Show when={formError()}>
+            <p role="alert">{formError()}</p>
+          </Show>
+          <button
+            disabled={busy()}
+            type="button"
+            onClick={() => renameDialog.close()}
+          >
             Cancel
           </button>
-          <button type="submit">Rename</button>
+          <button disabled={busy()} type="submit">
+            Rename
+          </button>
         </form>
       </dialog>
       <Show when={toast()}>
         <div class="toast" role="status">
           {toast()}
+          <Show when={undo()}>
+            {(u) => (
+              <button
+                onClick={() => void ws.restoreDeleted(u().entry, u().dir)}
+              >
+                Undo
+              </button>
+            )}
+          </Show>
         </div>
       </Show>
     </div>

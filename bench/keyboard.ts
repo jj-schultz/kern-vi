@@ -61,7 +61,7 @@ try {
   await press("Enter");
   assert.ok(await page.locator(".reader").evaluate((el) => el.scrollTop > 0));
   await cmd("Shift+d");
-  await visible("html[data-theme=dark]");
+  await visible("html[data-theme=carbon]");
   await cmd("Shift+f");
   await visible(".dim");
   await cmd("Shift+f");

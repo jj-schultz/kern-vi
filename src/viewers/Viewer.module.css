@@ -1,0 +1,213 @@
+.scroll,
+.source,
+.frame {
+  overflow: auto;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+  overscroll-behavior: contain;
+}
+.scroll > p {
+  padding: 20px;
+  color: var(--ink-muted);
+}
+.table {
+  font-size: 13px;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+.table th,
+.table td {
+  text-align: left;
+  padding: 0 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  height: 34px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}
+.table th {
+  font-weight: 520;
+  color: var(--ink-muted);
+}
+.table thead th,
+.search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-panel);
+  height: 41px;
+  color: var(--ink);
+}
+.table th:first-child {
+  width: 60px;
+  text-align: right;
+  font: 11px var(--mono);
+}
+.table .number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.stripe {
+  background: color-mix(in srgb, var(--bg-panel) 60%, transparent);
+}
+.search,
+.node,
+.diagram figcaption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px;
+  color: var(--ink-muted);
+  border-bottom: 1px solid var(--border);
+}
+.search input {
+  flex: 1;
+  border: 0;
+  background: none;
+  outline: 0;
+  color: var(--ink);
+}
+.node {
+  height: 36px;
+  font: 13px var(--mono);
+  border-color: color-mix(in srgb, var(--border) 45%, transparent);
+}
+.node button:first-child {
+  color: var(--ink);
+  flex: 0 0 auto;
+  max-width: 50%;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.node svg {
+  vertical-align: middle;
+  margin-right: 5px;
+}
+.node button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.node .value {
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  display: block;
+  text-overflow: ellipsis;
+  white-space: pre;
+  color: var(--accent);
+}
+.node button[title]:nth-last-child(-n + 2) {
+  opacity: 0;
+}
+.node:hover button,
+.node:focus-within button {
+  opacity: 1 !important;
+}
+.diff {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+.diff nav {
+  padding: 16px 10px;
+  overflow: auto;
+  height: 100%;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--border);
+}
+.diff nav button {
+  display: block;
+  text-align: left;
+  max-width: 100%;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-muted);
+  font: 12px var(--mono);
+  padding: 8px 10px;
+}
+.diff nav button[aria-current] {
+  color: var(--accent);
+  background: var(--bg-panel);
+}
+.diff .scroll {
+  padding: 0 clamp(10px, 2.2vw, 26px) 22vh;
+  scroll-padding-top: 22px;
+}
+.source,
+.diagram pre {
+  margin: 0;
+  padding: 28px;
+  tab-size: 2;
+  font: 13px/1.75 var(--mono);
+}
+.frame {
+  position: relative;
+  overflow: hidden;
+}
+.frame iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: var(--bg-canvas);
+}
+.diagram {
+  --diagram-accent: var(--accent);
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  margin: 22px 0;
+  border-radius: 11px;
+}
+.diagram figcaption {
+  font: 12px var(--sans);
+  height: 40px;
+}
+.diagram button {
+  margin-left: auto;
+}
+.diagram div {
+  text-align: center;
+}
+.diagram pre {
+  overflow: auto;
+}
+
+.diffRail {
+  position: relative;
+  flex: none;
+  min-width: 0;
+}
+.diff nav button span {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  direction: rtl;
+  text-align: left;
+}
+.diff nav button small {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  direction: rtl;
+  text-align: left;
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-top: 3px;
+}
+.diff nav h2 {
+  font: 600 10.5px var(--sans);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 0 10px 9px;
+  color: var(--ink-muted);
+}
+.node > button:nth-last-child(-n + 2) {
+  flex: none;
+}

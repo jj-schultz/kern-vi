@@ -10,13 +10,28 @@ export async function start(
   ws: ReturnType<typeof workspace>,
   run: (a: string) => void,
   change: (m: Mode) => void,
+  verifyOnly: boolean,
 ) {
   const editor = document.querySelector("textarea")!;
   const reader = document.querySelector<HTMLElement>(".reader")!;
-  const stage = document.querySelector<HTMLElement>(".stage")!;
+  const pane = document.querySelector<HTMLElement>(".editor")!;
+  if(!ws.root()&&ws.current()?.name==="plan-02.md")await ws.folder("fixture-folder");
   const files = ws.files();
-  if (files.length !== 20 || editor.value.trim().split(/\s+/).length !== 10000)
+  if (
+    !/\/kern-bench-[^/]+$/.test(ws.root()) ||
+    ws.current()?.name !== "plan-02.md" ||
+    files.length !== 20 ||
+    editor.value.trim().split(/\s+/).length !== 10000
+  )
     throw Error("fixture not loaded");
+  if (verifyOnly) {
+    for (const name of files) await ws.open(name);
+    change("Read");
+    const test = await import("./native");
+    await test.verify(ws, run, report);
+    await invoke("finish");
+    return;
+  }
   await document.fonts.ready;
   await frame();
   change("Read");
@@ -43,12 +58,11 @@ export async function start(
   run("save");
   await wait(250);
   await report("keys", { keys });
-  await wait(3050);
-  await report("idle");
-  await wait(5000);
-  await report("end");
   for (const name of files) await ws.open(name);
   const restore: number[] = [];
+  const positions = ws
+    .tabs()
+    .map((d) => [d.name, d.caret, d.scroll, d.readScroll]);
   let totalTime = 0;
   for (let i = 0; i < 100; i++) {
     const t = performance.now();
@@ -58,7 +72,11 @@ export async function start(
     totalTime += duration;
     if (i % 5 === 0) await frame();
   }
-  await report("twenty", { restore, mean: totalTime / restore.length });
+  await report("twenty", {
+    restore,
+    mean: totalTime / restore.length,
+    positions,
+  });
   change("Split");
   await wait(400);
   const frameTimes: number[] = [];
@@ -68,7 +86,7 @@ export async function start(
     const height = reader.scrollHeight - reader.clientHeight;
     for (let i = 0; i < 120; i++) {
       if (resize)
-        stage.style.setProperty("--split", 50 + Math.sin(i / 17) * 16 + "%");
+        pane.style.setProperty("width", 50 + Math.sin(i / 17) * 16 + "%");
       else reader.scrollTop = (height * i) / 119;
       times.push(await frame());
     }
@@ -103,6 +121,21 @@ export async function start(
   await report("external");
   await wait(1500);
   await report("done", { conflict: doc.conflict && doc.text === mine });
-  await wait(400);
+  // Keep all animation-frame measurements together. A covered WebView may
+  // suspend rAF when it has been idle, so sample quiescence last.
+  await ws.open(files[4]);
+  change("Write");
+  editor.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "b", code: "KeyB", bubbles: true }),
+  );
+  if (!document.execCommand("insertText", false, "b"))
+    throw Error("idle edit rejected");
+  await wait(3050);
+  await report("idle");
+  await wait(5000);
+  await report("end");
+  change("Read");
+  const test = await import("./native");
+  await test.verify(ws, run, report);
   await invoke("finish");
 }

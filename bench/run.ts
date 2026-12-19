@@ -1,6 +1,6 @@
 import { mkdtemp, rm, mkdir, copyFile, stat, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fixture } from "./fixture";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -14,6 +14,7 @@ async function build(command: string[], env = process.env) {
   });
   if ((await proc.exited) !== 0) throw Error("Build failed");
 }
+const verifyOnly = process.argv.includes("--native-only");
 const results = "bench/results",
   binary = results + "/kern-bench";
 await mkdir(results, { recursive: true });
@@ -56,14 +57,18 @@ function processes() {
 const prior = new Set(processes().map((p) => p.pid));
 let observed: Set<number> | undefined;
 const start = performance.now();
-const proc = spawn("./" + binary, [], {
-  env: { ...process.env, KERN_FIXTURE: folder },
+const proc = spawn("./" + binary, [join(folder, "plan-02.md")], {
+  env: {
+    ...process.env,
+    KERN_FIXTURE: folder,
+    ...(verifyOnly ? { KERN_CHECK_NATIVE: "1" } : {}),
+  },
   stdio: ["ignore", "pipe", "inherit"],
 });
 const timeout = setTimeout(() => {
   proc.kill();
   console.error("Benchmark timed out");
-}, 90000);
+}, 120000);
 const raw: Record<string, any> = {};
 function sample() {
   const ps = processes().filter(
@@ -87,12 +92,20 @@ function sample() {
 }
 try {
   for await (const line of createInterface({ input: proc.stdout })) {
+    if (line.startsWith("KERN_PHASE ")) {
+      raw[line.slice(11)] = performance.now() - start;
+      continue;
+    }
     if (!line.startsWith("KERN_BENCH ")) {
       console.log(line);
       continue;
     }
     const data = JSON.parse(line.slice(11));
-    if (data.error) throw Error(data.error);
+    if (data.error) {
+      raw.error = data.error;
+      console.error(data.error);
+      break;
+    }
     if (data.stage === "ready") raw.cold = performance.now() - start;
     raw[data.stage] = { ...data, sample: sample() };
     console.log(data.stage, raw[data.stage].sample.total, "MiB");
@@ -111,17 +124,67 @@ try {
       );
     if (data.stage === "done") {
       raw.preserved = (await Bun.file(target).text()) === "# Agent revision";
-      break;
     }
+    if (data.stage.startsWith("route-")) {
+      const { name, content } = data;
+      if (content !== undefined) await Bun.write(join(folder, name), content);
+      const child = Bun.spawn([resolve(binary), name], {
+        cwd: folder,
+        env: { ...process.env, KERN_FIXTURE: folder },
+        stdout: "ignore",
+        stderr: "inherit",
+      });
+      const guard = setTimeout(() => child.kill(), 4000);
+      const code = await child.exited;
+      clearTimeout(guard);
+      if (code !== 0) throw Error("Second invocation failed");
+    }
+    if (data.stage.startsWith("reload-")) {
+      const file = join(folder, data.name);
+      await Bun.write(file + ".tmp", data.content);
+      await rename(file + ".tmp", file);
+    }
+    const draft = join(folder, "Accidental draft.md");
+    if (
+      data.stage === "blank" &&
+      (await Bun.file(join(folder, "Untitled.md")).exists())
+    )
+      throw Error("Blank draft left a file");
+    if (
+      data.stage === "cancelled" &&
+      (await Bun.file(draft).text()) !== "# Draft\n\nBefore"
+    )
+      throw Error("Cancel lost data");
+    if (data.stage === "trashed" && (await Bun.file(draft).exists()))
+      throw Error("Trashed file remained on disk");
+    if (
+      data.stage === "restored" &&
+      (await Bun.file(draft).text()) !== "# Draft\n\nAfter"
+    )
+      throw Error("Undo lost the dirty draft");
+    if (data.stage === "artifacts")
+      raw.unchanged =
+        (await Bun.file(join(folder, "plan-03.md")).text()) === fixture(3);
   }
 } finally {
   clearTimeout(timeout);
   proc.kill();
   await rm(folder, { recursive: true, force: true });
   await Bun.write(
-    results + (raw.done ? "/raw.json" : "/incomplete.json"),
+    results +
+      (verifyOnly
+        ? "/native.json"
+        : raw.done && raw.end
+          ? "/raw.json"
+          : "/incomplete.json"),
     JSON.stringify(raw, null, 2),
   );
+}
+if (verifyOnly) {
+  if (!raw.artifacts?.pass || !raw.unchanged)
+    throw Error("Native checks failed");
+  console.log("Native checks passed");
+  process.exit(0);
 }
 if (
   !raw.stress ||
@@ -186,6 +249,12 @@ metric(
   15,
 );
 console.table(rows);
+console.log("Startup phases (ms)", {
+  spawnToRust: raw.main,
+  builderReady: raw.builder,
+  page: raw.ready.pageMs,
+  frontend: raw.ready.appMs,
+});
 console.log(
   "Refresh period",
   period,
@@ -218,5 +287,12 @@ if (
 } else
   console.log(
     "Passed external reload, stable scroll, atomic checkbox and dirty conflict checks",
+  );
+if (!raw.artifacts?.pass || !raw.unchanged) {
+  console.error("Native integration failed", raw.artifacts);
+  process.exitCode = 1;
+} else
+  console.log(
+    "Passed cold and warm CLI, review sidecar, tab deduplication and artifact reload tests",
   );
 if (Object.values(rows).some((r) => r.result === "MISS")) process.exitCode = 1;

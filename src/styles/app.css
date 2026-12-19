@@ -31,7 +31,8 @@
 * {
   box-sizing: border-box;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--muted) 30%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--ink-muted) 30%, transparent)
+    transparent;
 }
 body {
   font: 13px var(--sans);
@@ -106,14 +107,14 @@ main {
   user-select: none;
   flex: none;
   gap: 12px;
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 .bar {
   height: 62px;
   padding: 0 19px 0 24px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   z-index: 4;
-  background: var(--paper);
+  background: var(--bg-canvas);
 }
 .path,
 .modes,
@@ -141,10 +142,10 @@ main {
 .modes {
   margin-left: auto;
   gap: 2px;
-  background: var(--panel);
+  background: var(--bg-panel);
   border-radius: 9px;
   padding: 3px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
 }
 .modes button {
   font-weight: 490;
@@ -158,7 +159,7 @@ main {
   height: 15px;
 }
 .modes button[aria-pressed="true"] {
-  background: var(--float);
+  background: var(--bg-elevated);
   color: var(--ink);
   box-shadow:
     0 1px 3px #201a0d15,
@@ -168,11 +169,11 @@ main {
   position: relative;
 }
 .copy {
-  border: 1px solid color-mix(in srgb, var(--line), var(--muted) 14%);
+  border: 1px solid color-mix(in srgb, var(--border), var(--ink-muted) 14%);
   border-radius: 8px;
   color: var(--ink);
   height: 33px;
-  background: color-mix(in srgb, var(--float) 52%, transparent);
+  background: color-mix(in srgb, var(--bg-elevated) 52%, transparent);
 }
 .copy button {
   height: 100%;
@@ -181,19 +182,19 @@ main {
   font-weight: 500;
 }
 .copy button + button {
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--border);
   padding: 0 6px;
   border-radius: 0 6px 6px 0;
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 .popover {
   position: absolute;
   top: calc(100% + 7px);
   right: 0;
-  background: var(--float);
+  background: var(--bg-elevated);
   padding: 5px;
   z-index: 9;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   box-shadow:
     0 10px 34px #201a0d15,
     0 2px 6px #201a0d0a;
@@ -231,25 +232,6 @@ main {
   width: var(--split);
   flex-shrink: 0;
 }
-.divider {
-  width: 1px;
-  background: var(--line);
-  z-index: 2;
-  position: relative;
-  flex: none;
-  cursor: col-resize;
-  touch-action: none;
-}
-.divider:after {
-  position: absolute;
-  content: "";
-  inset: 0 -5px;
-}
-.divider:hover,
-.divider:active,
-.divider:focus-visible {
-  background: var(--accent);
-}
 textarea,
 .mirror {
   position: absolute;
@@ -280,26 +262,49 @@ textarea.focused {
     #0004 calc(var(--end) + 4px)
   );
 }
-.outline {
+.outline-panel {
+  position: relative;
+  flex: none;
+  min-height: 0;
+  padding: 44px 18px 24px 20px;
+}
+.outline-panel.floating {
   position: absolute;
-  top: 26px;
-  right: 23px;
-  width: 205px;
-  max-height: calc(100% - 60px);
-  overflow: auto;
-  padding: 17px;
-  background: var(--float);
-  border: 1px solid var(--line);
-  box-shadow: 0 8px 25px #201a0d0e;
+  top: 18px;
+  right: 18px;
+  background: var(--bg-elevated);
+  z-index: 5;
+  border: 1px solid var(--border);
   border-radius: 12px;
-  z-index: 3;
+  padding: 12px 14px 12px 16px;
+  box-shadow: 0 8px 30px #0002;
+  max-height: calc(100% - 36px);
+  display: flex;
+}
+.outline {
+  width: 100%;
+  min-width: 0;
+  max-height: 100%;
   user-select: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 40px 16px;
+}
+.outline > div {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-canvas);
+  padding-block: 4px;
+}
+.floating .outline > div {
+  background: var(--bg-elevated);
 }
 .outline > div {
   font-size: 10.5px;
   letter-spacing: 1.1px;
   font-weight: 610;
-  color: var(--muted);
+  color: var(--ink-muted);
   text-transform: uppercase;
   margin-bottom: 10px;
   display: flex;
@@ -313,12 +318,12 @@ textarea.focused {
   width: 100%;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--ink-muted);
   text-align: left;
   display: block;
   white-space: normal;
   overflow-wrap: anywhere;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--border);
   border-radius: 0;
   padding: 6px;
 }
@@ -327,31 +332,17 @@ textarea.focused {
   border-color: var(--accent);
   font-weight: 530;
 }
-@container (min-width:950px) {
-  .shell:not([data-mode="Split"]) .outlined {
-    padding-right: 205px;
-  }
-  .shell:not([data-mode="Split"]) .outline {
-    top: 51px;
-    right: max(21px, (100% - 1170px)/2);
-    width: 184px;
-    padding: 0;
-    border: none;
-    box-shadow: none;
-    background: transparent;
-  }
-  .outline > div button {
-    opacity: 0;
-  }
-  .outline:hover > div button,
-  .outline > div button:focus-visible {
-    opacity: 1;
-  }
+.outline-panel:not(.floating) .outline > div button {
+  opacity: 0;
+}
+.outline-panel:hover .outline > div button,
+.outline-panel .outline > div button:focus-visible {
+  opacity: 1;
 }
 .status {
   height: 38px;
   padding: 0 22px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
   font-size: 11.5px;
   gap: 18px;
   font-variant-numeric: tabular-nums;
@@ -371,13 +362,13 @@ textarea.focused {
 }
 .saved svg,
 .watch svg {
-  color: var(--green);
+  color: var(--diff-add-ink);
 }
 .space {
   flex: 1;
 }
 .warning {
-  background: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-canvas));
   padding: 8px 18px;
   display: flex;
   align-items: center;
@@ -394,7 +385,7 @@ textarea.focused {
   transform: translateX(-50%);
   padding: 10px 17px;
   background: var(--ink);
-  color: var(--paper);
+  color: var(--bg-canvas);
   border-radius: 9px;
   z-index: 10;
   box-shadow: 0 3px 15px #201a0d15;
@@ -403,23 +394,26 @@ textarea.focused {
 .welcome {
   position: absolute;
   inset: 0;
+  z-index: 3;
+  overflow: auto;
+  padding-bottom: 7vh;
   display: grid;
   align-content: center;
   justify-content: center;
   gap: 6px;
-  background: var(--paper);
+  background: var(--bg-canvas);
 }
 .rename {
   padding: 24px;
   width: 360px;
-  background: var(--float);
+  background: var(--bg-elevated);
   color: var(--ink);
   border-radius: 12px;
-  border: 1px solid var(--line);
-  box-shadow: 0 10px 40px #201a0d14;
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 40px #0002;
 }
 .rename::backdrop {
-  background: #201b1529;
+  background: rgb(0 0 0 / 21%);
 }
 .rename form {
   text-align: right;
@@ -433,8 +427,8 @@ textarea.focused {
   width: 100%;
   padding: 10px;
   border-radius: 6px;
-  background: var(--paper);
-  border: 1px solid var(--line);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
   margin: 12px 0;
 }
 .rename button {
@@ -442,11 +436,84 @@ textarea.focused {
 }
 .rename button[type="submit"] {
   background: var(--ink);
-  color: var(--paper);
+  color: var(--bg-canvas);
 }
-.welcome h2 {
-  font: 600 24px var(--serif);
+.signature {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  align-items: center;
+  color: var(--ink);
+  margin-bottom: 32px;
 }
+.signature h1 {
+  font: 590 48px/1.1 var(--serif);
+  letter-spacing: -0.048em;
+  margin: 0;
+}
+.start {
+  width: min(316px, 72vw);
+}
+.start button {
+  display: flex;
+  gap: 13px;
+  justify-content: start;
+  width: 100%;
+  font-size: 14px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 9px;
+}
+.start button > svg {
+  width: 17px;
+  height: 17px;
+  color: var(--ink-muted);
+}
+.start kbd {
+  margin-left: auto;
+  color: var(--ink-muted);
+}
+.start hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 8px 11px;
+}
+.empty-tools {
+  margin-left: auto;
+}
+.path button:first-child {
+  min-width: 0;
+  flex-shrink: 2;
+}
+.path button span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.modes,
+.copy {
+  flex-shrink: 0;
+}
+.bar .popover {
+  max-height: calc(100vh - 88px);
+  overflow-y: auto;
+}
+.bar button[aria-pressed="true"] {
+  color: var(--ink);
+}
+.status .saved {
+  margin-right: 2px;
+}
+@container (max-width:640px) {
+  .copy > button:first-child {
+    font-size: 0;
+    gap: 0;
+  }
+  .bar {
+    gap: 8px;
+  }
+}
+
 @container (max-width:800px) {
   .modes button span,
   .status .chars {
@@ -475,7 +542,7 @@ textarea.focused {
   }
 }
 @media (max-width: 680px) {
-  .shell aside {
+  .shell > aside {
     position: fixed;
     inset: 0 auto 0 0;
     z-index: 10;
@@ -487,4 +554,99 @@ textarea.focused {
     animation: none !important;
     transition: none !important;
   }
+}
+
+.artifact {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.stage.artifacts .panes > .reader,
+.stage.artifacts .panes > .editor,
+.stage.artifacts .panes > .divider {
+  display: none;
+}
+.stage.artifacts {
+  padding: 0 !important;
+}
+
+.stage.artifacts.source .panes > .editor {
+  display: block;
+  width: 100% !important;
+}
+.stage.artifacts.source textarea {
+  font: 13px/1.75 var(--mono);
+  padding: 28px;
+  mask-image: none;
+}
+.shell:not([data-mode="Split"]) .stage .editor {
+  width: 100% !important;
+}
+
+.rename h2 {
+  margin: 0 0 9px;
+  font: 600 24px/1.15 var(--serif);
+  letter-spacing: -0.025em;
+}
+.rename p {
+  line-height: 1.55;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.rename p[role="alert"],
+.popover button.danger {
+  color: var(--diff-del-ink) !important;
+  text-align: left;
+}
+.deletion {
+  width: 392px;
+  overflow-wrap: anywhere;
+}
+.deletion strong {
+  font: 500 13px var(--mono);
+}
+.deletion footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}
+.deletion .confirm {
+  background: var(--diff-del-bg);
+  color: var(--diff-del-ink);
+  font-weight: 550;
+}
+.deletion .confirm:hover {
+  background: #a32e2b;
+  color: #fff;
+}
+.toast button {
+  color: var(--bg-canvas);
+  font-size: 12px;
+  font-weight: 600;
+  margin-left: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.panes {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.warning span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Avoid wrapping unrelated panes whenever the document measure changes. */
+.editor,
+.reader {
+  contain: layout style;
+}
+
+.panes[hidden] {
+  display: none;
 }

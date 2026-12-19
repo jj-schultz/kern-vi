@@ -1,0 +1,183 @@
+[data-theme="warm-paper"] {
+  color-scheme: light;
+  --bg-canvas: #faf9f5;
+  --bg-elevated: #fffefa;
+  --bg-panel: #f3f1eb;
+  --bg-hover: #e9e6dc;
+  --ink: #1c1b18;
+  --ink-muted: #6e6a61;
+  --border: #eae6dd;
+  --accent: #345f77;
+  --diff-add-bg: #e5f3e8;
+  --diff-add-ink: #29643f;
+  --diff-del-bg: #f9e5de;
+  --diff-del-ink: #a33e2f;
+}
+[data-theme="warm-paper"] [data-syntax] span {
+  color: var(--t0, inherit);
+}
+[data-theme="deep-ink"] {
+  color-scheme: dark;
+  --bg-canvas: #09090b;
+  --bg-elevated: #17171c;
+  --bg-panel: #0e0e12;
+  --bg-hover: #24242c;
+  --ink: #ececf0;
+  --ink-muted: #a5a5b2;
+  --border: #26262c;
+  --accent: #afbef7;
+  --diff-add-bg: #192f23;
+  --diff-add-ink: #98d5a5;
+  --diff-del-bg: #392421;
+  --diff-del-ink: #ff9b90;
+}
+[data-theme="deep-ink"] [data-syntax] span {
+  color: var(--t1, inherit);
+}
+[data-theme="solar-cream"] {
+  color-scheme: light;
+  --bg-canvas: #fdf6e3;
+  --bg-elevated: #fffaf0;
+  --bg-panel: #f5ecd4;
+  --bg-hover: #ede1bd;
+  --ink: #403927;
+  --ink-muted: #746448;
+  --border: #e4d8b5;
+  --accent: #6c5933;
+  --diff-add-bg: #e6edcd;
+  --diff-add-ink: #456619;
+  --diff-del-bg: #f8dfcd;
+  --diff-del-ink: #993930;
+}
+[data-theme="solar-cream"] [data-syntax] span {
+  color: var(--t2, inherit);
+}
+[data-theme="nord"] {
+  color-scheme: dark;
+  --bg-canvas: #2e3440;
+  --bg-elevated: #3b4252;
+  --bg-panel: #323a48;
+  --bg-hover: #434c5e;
+  --ink: #eceff4;
+  --ink-muted: #b1bfd4;
+  --border: #454f60;
+  --accent: #88c0d0;
+  --diff-add-bg: #344c47;
+  --diff-add-ink: #b1dfb3;
+  --diff-del-bg: #523943;
+  --diff-del-ink: #f2a4ab;
+}
+[data-theme="nord"] [data-syntax] span {
+  color: var(--t3, inherit);
+}
+[data-theme="tokyo-night"] {
+  color-scheme: dark;
+  --bg-canvas: #1a1b26;
+  --bg-elevated: #24293d;
+  --bg-panel: #1e2030;
+  --bg-hover: #303650;
+  --ink: #c0caf5;
+  --ink-muted: #9aa7ce;
+  --border: #30354b;
+  --accent: #92b5ff;
+  --diff-add-bg: #223839;
+  --diff-add-ink: #a3d890;
+  --diff-del-bg: #402737;
+  --diff-del-ink: #ff91ab;
+}
+[data-theme="tokyo-night"] [data-syntax] span {
+  color: var(--t4, inherit);
+}
+[data-theme="catppuccin-latte"] {
+  color-scheme: light;
+  --bg-canvas: #eff1f5;
+  --bg-elevated: #fafbff;
+  --bg-panel: #e8ebf2;
+  --bg-hover: #dce0eb;
+  --ink: #4c4f69;
+  --ink-muted: #63677e;
+  --border: #d6dae6;
+  --accent: #7245c7;
+  --diff-add-bg: #dcefdc;
+  --diff-add-ink: #28723b;
+  --diff-del-bg: #f8dfe6;
+  --diff-del-ink: #b22a51;
+}
+[data-theme="catppuccin-latte"] [data-syntax] span {
+  color: var(--t5, inherit);
+}
+[data-theme="carbon"] {
+  color-scheme: dark;
+  --bg-canvas: #000000;
+  --bg-elevated: #101113;
+  --bg-panel: #000000;
+  --bg-hover: #181a1c;
+  --ink: #e8eaed;
+  --ink-muted: #a2a6ae;
+  --border: #252628;
+  --accent: #83ddd2;
+  --diff-add-bg: #0c291e;
+  --diff-add-ink: #83e6aa;
+  --diff-del-bg: #32141a;
+  --diff-del-ink: #ff94a4;
+}
+[data-theme="carbon"] [data-syntax] span {
+  color: var(--t6, inherit);
+}
+
+[data-theme="pine"] {
+  color-scheme: dark;
+  --bg-canvas: #141d19;
+  --bg-elevated: #212e26;
+  --bg-panel: #19241e;
+  --bg-hover: #2b3930;
+  --ink: #e6e8d4;
+  --ink-muted: #a6b6a6;
+  --border: #33443b;
+  --accent: #c2d88f;
+  --diff-add-bg: #233f2c;
+  --diff-add-ink: #b1e09b;
+  --diff-del-bg: #402629;
+  --diff-del-ink: #f5a79b;
+}
+[data-theme="pine"] [data-syntax] span {
+  color: var(--t7, inherit);
+}
+
+[data-theme="porcelain"] {
+  color-scheme: light;
+  --bg-canvas: #fcfdff;
+  --bg-elevated: #ffffff;
+  --bg-panel: #f2f5f9;
+  --bg-hover: #e3eaf6;
+  --ink: #192331;
+  --ink-muted: #566479;
+  --border: #dce3ed;
+  --accent: #335db7;
+  --diff-add-bg: #e1f4ed;
+  --diff-add-ink: #146345;
+  --diff-del-bg: #fee8e7;
+  --diff-del-ink: #a83443;
+}
+[data-theme="porcelain"] [data-syntax] span {
+  color: var(--t8, inherit);
+}
+
+[data-theme="rose-pine"] {
+  color-scheme: dark;
+  --bg-canvas: #191724;
+  --bg-elevated: #272439;
+  --bg-panel: #1f1d2e;
+  --bg-hover: #34314a;
+  --ink: #e0def4;
+  --ink-muted: #aaa5bf;
+  --border: #37334a;
+  --accent: #ebbcba;
+  --diff-add-bg: #23393a;
+  --diff-add-ink: #a2e2dc;
+  --diff-del-bg: #432334;
+  --diff-del-ink: #f99bb6;
+}
+[data-theme="rose-pine"] [data-syntax] span {
+  color: var(--t9, inherit);
+}

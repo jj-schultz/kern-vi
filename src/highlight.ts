@@ -1,22 +1,22 @@
 import HighlightWorker from "./highlight.worker?worker&inline";
 const loaders = {
-  typescript: () => import("@shikijs/langs/typescript"),
-  javascript: () => import("@shikijs/langs/javascript"),
-  jsx: () => import("@shikijs/langs/jsx"),
-  tsx: () => import("@shikijs/langs/tsx"),
-  python: () => import("@shikijs/langs/python"),
-  rust: () => import("@shikijs/langs/rust"),
-  go: () => import("@shikijs/langs/go"),
-  diff: () => import("@shikijs/langs/diff"),
-  sql: () => import("@shikijs/langs/sql"),
-  json: () => import("@shikijs/langs/json"),
-  shellscript: () => import("@shikijs/langs/shellscript"),
-  css: () => import("@shikijs/langs/css"),
-  html: () => import("@shikijs/langs/html"),
-  yaml: () => import("@shikijs/langs/yaml"),
-  swift: () => import("@shikijs/langs/swift"),
-  c: () => import("@shikijs/langs/c"),
-  java: () => import("@shikijs/langs/java"),
+  typescript: () => import("virtual:kern-grammar/typescript"),
+  javascript: () => import("virtual:kern-grammar/javascript"),
+  jsx: () => import("virtual:kern-grammar/jsx"),
+  tsx: () => import("virtual:kern-grammar/tsx"),
+  python: () => import("virtual:kern-grammar/python"),
+  rust: () => import("virtual:kern-grammar/rust"),
+  go: () => import("virtual:kern-grammar/go"),
+  diff: () => import("virtual:kern-grammar/diff"),
+  sql: () => import("virtual:kern-grammar/sql"),
+  json: () => import("virtual:kern-grammar/json"),
+  shellscript: () => import("virtual:kern-grammar/shellscript"),
+  css: () => import("virtual:kern-grammar/css"),
+  html: () => import("virtual:kern-grammar/html"),
+  yaml: () => import("virtual:kern-grammar/yaml"),
+  swift: () => import("virtual:kern-grammar/swift"),
+  c: () => import("virtual:kern-grammar/c"),
+  java: () => import("virtual:kern-grammar/java"),
 };
 const aliases: Record<string, string> = {
   ts: "typescript",
@@ -40,52 +40,53 @@ const loaded = new Set<string>();
 // rebuilding it when switching straight from one article to another.
 let users = 0,
   releaseTimer: number;
+function stopWorker() {
+  worker?.terminate();
+  worker = undefined;
+  loaded.clear();
+  for (const done of pending.values()) done();
+  pending.clear();
+}
 export function retainWorker() {
   users++;
   window.clearTimeout(releaseTimer);
   return () => {
-    if (--users === 0)
-      releaseTimer = window.setTimeout(() => {
-        worker?.terminate();
-        worker = undefined;
-        loaded.clear();
-        for (const done of pending.values()) done();
-        pending.clear();
-      }, 750);
+    if (--users === 0) releaseTimer = window.setTimeout(stopWorker, 500);
   };
 }
 export async function highlight(b: Block) {
   let task = cache.get(b);
   if (task) return task;
+  const language = b.lang || "text";
+  const lang = (aliases[language] || language) as keyof typeof loaders;
+  if (!Object.hasOwn(loaders, lang)) return;
   if (!worker) {
     worker = new HighlightWorker();
     worker.onmessage = ({ data }) => {
       pending.get(data.id)?.(data.lines);
       pending.delete(data.id);
     };
-    worker.onerror = () => {
-      for (const resolve of pending.values()) resolve();
-      pending.clear();
-      worker?.terminate();
-      worker = undefined;
-      loaded.clear();
-    };
+    worker.onerror = stopWorker;
   }
   const id = ++seq;
   task = new Promise((resolve) => pending.set(id, resolve));
   cache.set(b, task);
-  const language = b.lang || "text";
-  const lang = (aliases[language] || language) as keyof typeof loaders;
-  if (!Object.hasOwn(loaders, lang)) {
+  try {
+    const grammar = loaded.has(lang)
+      ? undefined
+      : (await loaders[lang]()).default;
+    if (!worker || !pending.has(id)) return task;
+    worker.postMessage({
+      id,
+      code: b.code,
+      lang,
+      grammar: loaded.has(lang) ? undefined : grammar,
+    });
+    loaded.add(lang);
+  } catch {
     pending.get(id)?.();
     pending.delete(id);
-    return task;
+    cache.delete(b);
   }
-  const grammar = loaded.has(lang)
-    ? undefined
-    : (await loaders[lang]()).default;
-  if (!worker || !pending.has(id)) return task;
-  worker.postMessage({ id, code: b.code, lang, grammar });
-  loaded.add(lang);
   return task;
 }

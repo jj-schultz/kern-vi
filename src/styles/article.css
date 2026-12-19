@@ -63,7 +63,7 @@ article {
 }
 .markup p,
 .markup li {
-  color: color-mix(in srgb, var(--ink) 89%, var(--muted));
+  color: color-mix(in srgb, var(--ink) 89%, var(--ink-muted));
 }
 .markup a {
   color: var(--accent);
@@ -79,14 +79,14 @@ article {
 .markup img[data-local="kern-ridges.svg"] {
   aspect-ratio: 720/146;
 }
-:root[data-theme="dark"] .markup img {
-  filter: brightness(0.84) saturate(0.88);
+:root[data-scheme="dark"] .markup img[data-local="kern-ridges.svg"] {
+  filter: invert(1) grayscale(0.9) brightness(0.86);
 }
 .markup code {
   font: 0.78em var(--mono);
   padding: 0.11em 0.32em;
   color: var(--accent);
-  background: var(--panel);
+  background: var(--bg-panel);
   border-radius: 4px;
 }
 .markup pre {
@@ -118,13 +118,13 @@ article {
   vertical-align: -1px;
 }
 .markup li:has(> input:checked) {
-  color: var(--muted);
+  color: var(--ink-muted);
   text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--ink-muted) 50%, transparent);
 }
 .markup hr {
   border: none;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 .markup table {
   border-collapse: collapse;
@@ -134,14 +134,14 @@ article {
 }
 .markup td,
 .markup th {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   padding: 7px 11px;
 }
 .collapse {
   position: absolute;
   left: -31px;
   top: 4px;
-  color: var(--muted);
+  color: var(--ink-muted);
   opacity: 0;
 }
 .block:hover .collapse,
@@ -153,14 +153,14 @@ article {
   transform: rotate(-90deg);
 }
 .blank {
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 [data-mode="Split"] article {
   width: calc(100% - 60px);
   padding-top: 33px;
   font-size: calc(var(--size) - 1px);
 }
-[data-mode="Split"] textarea,
+[data-mode="Split"] .editor textarea,
 [data-mode="Split"] .mirror {
   padding: 33px 24px 30vh;
 }

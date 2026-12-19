@@ -2,6 +2,7 @@ export function editKey(e: KeyboardEvent, el: HTMLTextAreaElement) {
   if (e.isComposing || e.metaKey || e.ctrlKey) return;
   if (
     ![
+      " ",
       "Tab",
       "Enter",
       "Backspace",
@@ -22,7 +23,15 @@ export function editKey(e: KeyboardEvent, el: HTMLTextAreaElement) {
   if (!e.altKey && e.key.startsWith("Arrow")) return;
   const { value, selectionStart: a, selectionEnd: b } = el;
   const start = a ? value.lastIndexOf("\n", a - 1) + 1 : 0;
-  const end = value.indexOf("\n", b);
+  if (e.key === " ") {
+    if (a !== b || value[a] !== "*" || !/^\s*\*$/.test(value.slice(start, a)))
+      return;
+    e.preventDefault();
+    el.setSelectionRange(a, a + 1);
+    document.execCommand("insertText", false, " ");
+    return;
+  }
+  const end = value.indexOf("\n", b > a && value[b - 1] === "\n" ? b - 1 : b);
   const stop = end === -1 ? value.length : end;
   const line = value.slice(start, stop);
   const replace = (
@@ -82,7 +91,7 @@ export function editKey(e: KeyboardEvent, el: HTMLTextAreaElement) {
       Math.max(start, b + block.length - line.length),
     );
   }
-  if (e.key === "Enter") {
+  if (e.key === "Enter" && !e.shiftKey) {
     const prefix = value.slice(start, a);
     const m = prefix.match(/^(\s*)([-+*]|(\d+)[.)]|>) (\[[ xX]\] )?/);
     if (m) {

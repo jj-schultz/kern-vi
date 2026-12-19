@@ -1,0 +1,74 @@
+.resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  z-index: 6;
+  outline: 0 !important;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.resize[data-side="left"] {
+  right: -5px;
+}
+.resize[data-side="right"] {
+  left: -5px;
+}
+.resize[data-side="bottom"] {
+  left: 0;
+  right: 0;
+  bottom: auto;
+  top: -5px;
+  width: auto;
+  height: 9px;
+  cursor: row-resize;
+}
+.resize:before {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0 3.5px;
+  opacity: 0;
+  background: var(--accent);
+  transition: opacity 100ms var(--ease);
+}
+.resize[data-side="bottom"]:before {
+  inset: 3.5px 0;
+}
+.resize:hover:before {
+  opacity: 0.46;
+  transition-delay: 110ms;
+}
+.resize:focus-visible:before,
+.resize:active:before {
+  opacity: 0.88;
+  transition-delay: 0s;
+}
+html[data-resizing] * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  cursor: col-resize !important;
+}
+html[data-resizing="horizontal"] * {
+  cursor: row-resize !important;
+}
+html[data-resizing] iframe {
+  pointer-events: none;
+}
+.divider.resize {
+  position: relative;
+  inset: auto;
+  width: 1px;
+  background: var(--border);
+  flex: none;
+}
+.divider.resize:after {
+  content: "";
+  position: absolute;
+  inset: 0 -5px;
+}
+.divider.resize:before {
+  inset: 0 -0.5px;
+}

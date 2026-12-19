@@ -1,9 +1,10 @@
 .card {
   margin: 22px 0 26px;
-  background: color-mix(in srgb, var(--panel) 69%, var(--paper));
-  border: 1px solid color-mix(in srgb, var(--line) 80%, var(--muted) 13%);
+  background: color-mix(in srgb, var(--bg-panel) 69%, var(--bg-canvas));
+  border: 1px solid color-mix(in srgb, var(--border) 80%, var(--ink-muted) 13%);
   border-radius: 11px;
   overflow: hidden;
+  container-type: inline-size;
   break-inside: avoid;
 }
 .card figcaption {
@@ -13,8 +14,8 @@
   align-items: center;
   gap: 12px;
   font: 12px var(--sans);
-  color: var(--muted);
-  border-bottom: 1px solid var(--line);
+  color: var(--ink-muted);
+  border-bottom: 1px solid var(--border);
 }
 .card button {
   margin-left: auto;
@@ -23,6 +24,8 @@
   font-size: 12px;
 }
 .lang {
+  flex: none;
+  white-space: nowrap;
   font: 500 11.5px var(--sans);
   color: var(--ink);
   display: flex;
@@ -41,7 +44,7 @@
   background: #427ec0;
 }
 .lang[data-lang="Diff"]::before {
-  background: var(--green);
+  background: var(--diff-add-ink);
 }
 .caption {
   font: 11.5px var(--mono);
@@ -67,9 +70,7 @@
   white-space: pre;
   padding-right: 20px;
 }
-.row > span span {
-  color: light-dark(var(--day), var(--night));
-}
+
 .number {
   user-select: none;
   display: inline-block;
@@ -78,25 +79,59 @@
   padding-right: 19px;
   margin-right: 7px;
   font-size: 12px;
-  color: var(--muted);
-  opacity: 0.72;
+  color: var(--ink-muted);
 }
 .row[data-kind="add"] {
-  background: color-mix(in srgb, #52af60 13%, transparent);
-  color: var(--green);
+  background: var(--diff-add-bg);
+  color: var(--diff-add-ink);
 }
 .row[data-kind="remove"] {
-  background: color-mix(in srgb, #ec5e54 11%, transparent);
-  color: var(--red);
+  background: var(--diff-del-bg);
+  color: var(--diff-del-ink);
 }
 .row[data-kind="hunk"] {
-  color: #5881b6;
-  background: #6ca4ef10;
+  color: var(--accent);
+  background: var(--highlight-pulse);
 }
 .row[data-kind="meta"] {
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 .row[data-kind="add"] span span,
 .row[data-kind="remove"] span span {
-  color: inherit;
+  color: inherit !important;
+}
+
+.card button {
+  white-space: nowrap;
+  flex: none;
+}
+.caption {
+  flex: 1;
+}
+@container (max-width:360px) {
+  .card figcaption {
+    padding-inline: 10px 6px;
+    gap: 8px;
+  }
+  .card button {
+    font-size: 0;
+    gap: 0;
+  }
+  .card pre {
+    font-size: 12px;
+  }
+  .number {
+    width: 29px;
+    margin-right: 2px;
+    padding-right: 10px;
+    font-size: 11px;
+  }
+  .lang {
+    max-width: 50%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.lang::before {
+  flex: none;
 }
