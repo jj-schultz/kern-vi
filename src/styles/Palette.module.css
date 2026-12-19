@@ -1,0 +1,98 @@
+.palette {
+  width: min(500px, 90vw);
+  margin: 12vh auto auto;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--float);
+  color: var(--ink);
+  padding: 0;
+  box-shadow:
+    0 24px 80px #1c180e26,
+    0 3px 10px #1c180e0d;
+  font-size: 14px;
+  animation: enter 0.16s var(--ease);
+}
+.palette::backdrop {
+  background: #201b1529;
+}
+.palette header,
+.palette footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.palette header button {
+  margin-left: auto;
+}
+.palette input,
+.palette strong {
+  color: var(--ink);
+  font: 500 15px var(--sans);
+}
+.palette input {
+  background: none;
+  border: none;
+  outline: 0;
+  flex: 1;
+}
+.palette footer {
+  border: 0;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  gap: 5px;
+}
+.palette footer svg {
+  width: 13px;
+  height: 13px;
+}
+.palette footer svg:nth-child(3),
+.palette footer kbd {
+  margin-left: 14px;
+}
+.list {
+  padding: 7px;
+  max-height: 55vh;
+  overflow: auto;
+  outline: none !important;
+}
+.list button {
+  width: 100%;
+  height: 37px;
+  justify-content: start;
+  padding: 0 12px;
+  gap: 12px;
+  font-size: 13.5px;
+}
+.list button > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.list svg,
+.list p {
+  color: var(--muted);
+}
+.list p {
+  padding: 0 14px;
+}
+.list kbd {
+  margin-left: auto;
+  color: var(--muted);
+  letter-spacing: 1px;
+}
+.list button[aria-selected="true"] {
+  background: var(--selected);
+}
+.list button:disabled {
+  cursor: auto;
+  background: none;
+}
+@keyframes enter {
+  from {
+    transform: translateY(-6px);
+    opacity: 0.4;
+  }
+}
