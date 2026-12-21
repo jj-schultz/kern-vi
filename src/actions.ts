@@ -11,7 +11,6 @@ export const shortcuts: Record<string, [string, string]> = {
   commands: ["Command palette", "⌘K"],
   files: ["Quick open", "⌘P"],
   new: ["New draft", "⌘N"],
-  templates: ["New from template", "⇧⌘N"],
   file: ["Open file", "⌘O"],
   pick: ["Open folder", "⌥⌘O"],
   save: ["Save draft", "⌘S"],
@@ -24,14 +23,6 @@ export const shortcuts: Record<string, [string, string]> = {
   copy: ["Copy as…", "⇧⌘C"],
   settings: ["Preferences", "⌘,"],
   keys: ["Keyboard shortcuts", "⌘/"],
-};
-export const templates: Record<string, string> = {
-  "War Story Post":
-    "# What happened\n\nIt started with …\n\n## The first signal\n\n## Following the evidence\n\n## The fix\n\n## What we learned\n",
-  "RFC / Plan":
-    "# Proposal\n\n**Status:** Draft\n\n## Context\n\n## Proposed approach\n\n## Alternatives\n\n## Implementation plan\n\n- [ ] Validate the design\n- [ ] Implement the change\n- [ ] Verify the rollout\n\n## Open questions\n",
-  "Technical Note":
-    "# Technical note\n\n## Problem\n\n## Approach\n\n```ts\n\n```\n\n## Trade-offs\n",
 };
 export function shortcut(e: KeyboardEvent) {
   if (!(e.metaKey || e.ctrlKey) || e.isComposing) return;

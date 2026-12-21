@@ -18,7 +18,6 @@
     ".kern/",
     "bun.lock",
     "Cargo.lock",
-    "**/*.css.d.ts",
-    "notebook/"
+    "**/*.css.d.ts"
   ]
 }

@@ -57,34 +57,18 @@ export interface Draft {
   revision: number;
   pending?: boolean;
 }
-const demo = import.meta.glob<string>("../notebook/**/*.md", {
-  query: "?raw",
-  eager: true,
-  import: "default",
-});
-const names = Object.keys(demo).map((k) => k.slice("../notebook/".length));
-function previewFolder(): Folder {
+function browserFolder(): Folder {
   return {
     root: "Notebook",
-    files: [
-      ...new Set([
-        ...names.filter((n) => !localStorage.getItem("hidden:" + n)),
-        ...Object.keys(localStorage)
-          .filter((k) => k.startsWith("md:"))
-          .map((k) => k.slice(3)),
-      ]),
-    ],
+    files: Object.keys(localStorage)
+      .filter((k) => k.startsWith("md:"))
+      .map((k) => k.slice(3)),
   };
 }
 function read(root: string, name: string) {
   return native
     ? invoke<string>("read", { root, name })
-    : Promise.resolve(
-        localStorage.getItem("md:" + name) ??
-          (localStorage.getItem("hidden:" + name)
-            ? undefined
-            : demo["../notebook/" + name]),
-      );
+    : Promise.resolve(localStorage.getItem("md:" + name) ?? undefined);
 }
 async function write(
   root: string,
@@ -716,7 +700,7 @@ export function workspace(
         setRoot("");
         setFiles([]);
         return;
-      } else if (action === "restore") dir = previewFolder();
+      } else if (action === "restore") dir = browserFolder();
       else {
         const input = document.createElement("input");
         input.type = "file";
@@ -750,11 +734,7 @@ export function workspace(
       const last = localStorage.getItem("last:" + dir.root);
       const selected =
         dir.selected ||
-        (last && dir.files.includes(last)
-          ? last
-          : dir.files.includes("Articles/Retry strategies.md")
-            ? "Articles/Retry strategies.md"
-            : dir.files[0]);
+        (last && dir.files.includes(last) ? last : dir.files[0]);
       if (selected) {
         const cached = drafts.get(key(selected, dir.root));
         if (cached) {
@@ -825,13 +805,11 @@ export function workspace(
       else {
         localStorage.setItem("md:" + name, d.text);
         localStorage.removeItem("md:" + old);
-        localStorage.removeItem("hidden:" + name);
         const notes = localStorage.getItem("review:" + old);
         if (notes) {
           localStorage.setItem("review:" + name, notes);
           localStorage.removeItem("review:" + old);
         }
-        if (names.includes(old)) localStorage.setItem("hidden:" + old, "1");
       }
       if (d.fresh) {
         d.fresh = false;

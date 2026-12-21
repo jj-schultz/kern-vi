@@ -1,6 +1,7 @@
 import { chromium } from "playwright-core";
 import { strict as assert } from "node:assert";
 import { preview } from "vite";
+import { article, plan } from "./browser";
 const server = await preview({
   preview: { port: 4175, strictPort: true, host: "127.0.0.1" },
 });
@@ -21,18 +22,51 @@ try {
   const value = () => page.locator("textarea").inputValue();
   const heading = () => page.locator("article h1").innerText({ timeout: 1800 });
   await page.goto("http://127.0.0.1:4175/");
+  await visible(".welcome");
+  assert.equal(await page.getByRole("tab").count(), 0);
+  assert.equal(await page.getByText("New from template").count(), 0);
+  await cmd("Shift+n");
+  assert.equal(await page.locator("dialog[open]").count(), 0);
+  assert.equal(await page.getByRole("tab").count(), 0);
+  await cmd("k");
+  await type("template");
+  await page.getByText("No results for “template”", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("option").count(), 0);
+  await press("Escape");
+  await cmd("n");
+  await view("Write");
+  assert.equal(await value(), "");
+  await cmd("w");
+  await visible(".welcome");
+  assert.deepEqual(
+    await page.evaluate(() =>
+      Object.keys(localStorage).filter((k) => k.startsWith("md:")),
+    ),
+    [],
+  );
+  await page.addInitScript(
+    (docs) => {
+      if (window !== window.top) return;
+      for (const [name, text] of Object.entries(docs))
+        localStorage.setItem("md:" + name, text);
+      localStorage.setItem("last:Notebook", "Article.md");
+      localStorage.setItem("mode", "Read");
+    },
+    { "Article.md": article, "Plan.md": plan },
+  );
+  await page.reload();
   await view("Read");
   await visible("article h1");
   await visible("figure code span[style]");
-  assert.equal(await heading(), "The art of the retry");
+  assert.equal(await heading(), "Article");
   await cmd("k");
   await type("sans");
   await press("Enter");
   await visible("[data-face=sans]");
   await cmd("p");
-  await type("editperf");
+  await type("plan");
   await press("Enter");
-  assert.equal(await heading(), "Editor performance");
+  assert.equal(await heading(), "Plan");
   await press("Tab");
   await press("Enter");
   await visible(".collapse[aria-expanded=false]");
@@ -41,11 +75,11 @@ try {
   await press("Space");
   assert.equal(await page.locator("article input").first().isChecked(), false);
   await cmd("p");
-  await type("retry");
+  await type("article");
   await press("Enter");
   await visible("figure");
   await cmd("p");
-  await type("editperf");
+  await type("plan");
   await press("Enter");
   await visible("article input");
   assert.equal(await page.locator("article input").first().isChecked(), false);
@@ -56,7 +90,7 @@ try {
   await press("ArrowDown");
   assert.match(
     await page.locator(".outline button:focus").innerText(),
-    /Move work/,
+    /Implementation/,
   );
   await press("Enter");
   assert.ok(await page.locator(".reader").evaluate((el) => el.scrollTop > 0));
@@ -95,10 +129,8 @@ try {
   assert.ok((await value()).startsWith("- [ ] Two"));
   await press("Alt+ArrowDown");
   await cmd("s");
-  await cmd("Shift+n");
-  await press("ArrowDown");
-  await press("Enter");
-  assert.ok((await value()).startsWith("# Proposal"));
+  await cmd("n");
+  await type("# Publication\n\nA user-written draft.");
   await cmd("Shift+c");
   await press("Enter");
   await page.getByText("Rich Text copied").waitFor({ timeout: 2000 });
@@ -114,7 +146,7 @@ try {
   await page.waitForTimeout(80);
   assert.match(
     await page.evaluate(() => navigator.clipboard.readText()),
-    /<h1>Proposal/,
+    /<h1>Publication/,
   );
   await cmd("Shift+c");
   await press("ArrowUp");
@@ -122,7 +154,7 @@ try {
   await page.waitForTimeout(80);
   assert.match(
     await page.evaluate(() => navigator.clipboard.readText()),
-    /^# Proposal/,
+    /^# Publication/,
   );
   await cmd("/");
   await visible("dialog[open]");

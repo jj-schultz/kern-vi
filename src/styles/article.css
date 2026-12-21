@@ -92,14 +92,6 @@ article {
   border-radius: 9px;
 }
 
-.markup img[data-local="kern-ridges.svg"] {
-  aspect-ratio: 720/146;
-}
-
-:root[data-scheme="dark"] .markup img[data-local="kern-ridges.svg"] {
-  filter: invert(1) grayscale(0.9) brightness(0.86);
-}
-
 .markup code {
   font: 0.78em var(--mono);
   padding: 0.11em 0.32em;

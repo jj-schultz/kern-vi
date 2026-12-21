@@ -13,7 +13,7 @@ import {
   Command,
   X,
 } from "lucide-solid";
-import { shortcuts, score, templates, modes } from "./actions";
+import { shortcuts, score, modes } from "./actions";
 import css from "./styles/Palette.module.css";
 export function Palette(p: {
   type: string;
@@ -40,7 +40,6 @@ export function Palette(p: {
     files: "Quick open",
     commands: "Search commands and files",
     copy: "Copy as",
-    templates: "New from template",
     keys: "Keyboard shortcuts",
     settings: "Preferences",
   };
@@ -72,8 +71,6 @@ export function Palette(p: {
       list["install"] = "Install kern CLI";
       if (p.feedback) list["feedback"] = "Copy Comments as Agent Feedback";
     }
-    if (p.type === "templates")
-      for (const key of Object.keys(templates)) list["template:" + key] = key;
     if (p.type === "commands" || p.type === "copy")
       for (const key of ["Rich Text", "HTML", "Markdown"])
         list["export:" + key] = p.type === "copy" ? key : "Copy as " + key;

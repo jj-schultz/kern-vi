@@ -3,6 +3,7 @@ import { chromium } from "playwright-core";
 import { strict as assert } from "node:assert";
 import { preview } from "vite";
 import { themes } from "../src/lib/themes";
+import { article } from "./browser";
 const server = await preview({
   preview: { port: 4176, strictPort: true, host: "127.0.0.1" },
 });
@@ -19,6 +20,7 @@ page.on("console", (e) => {
 });
 page.on("request", (req) => requests.push(req.url()));
 const docs: Record<string, string> = {
+  "Article.md": article,
   "Review.md":
     "# Review plan\n\n## Cache\n\nWrite a test before changing the cache.\n\n```ts\nconst count = 1\n```\n\n```mermaid\ngraph LR\nA[Read] --> B[Write]\n```\n\n```diff\n-old\n+new\n```",
   "Stats.csv": 'city,year\n"New York, NY",2026\nLondon,2025',
@@ -51,6 +53,7 @@ try {
     if (window !== window.top) return;
     for (const [k, v] of Object.entries(entries))
       localStorage.setItem("md:" + k, v);
+    localStorage.setItem("last:Notebook", "Article.md");
   }, docs);
   await page.goto("http://127.0.0.1:4176/");
   await wait("article h1");
@@ -138,7 +141,7 @@ try {
     docs["Review.md"],
   );
   await cmd("Shift+BracketLeft");
-  await wait(".path button:has-text('Retry strategies')");
+  await wait(".path button:has-text('Article.md')");
   await press("Control+Tab");
   await wait(".path button:has-text('Review.md')");
   await cmd("e");

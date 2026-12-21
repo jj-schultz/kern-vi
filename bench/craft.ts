@@ -3,6 +3,7 @@ import { chromium, type Locator } from "playwright-core";
 import { strict as assert } from "node:assert";
 import { preview } from "vite";
 import { themes } from "../src/lib/themes";
+import { article } from "./browser";
 const server = await preview({
   preview: { host: "127.0.0.1", port: 4185, strictPort: true },
 });
@@ -36,6 +37,7 @@ const patch = Array.from(
     " context\n".repeat(12),
 ).join("");
 const docs = {
+  "Article.md": article,
   "Long.md": body.replaceAll("\n", "\r\n"),
   "Changes.diff": patch,
   "Review.md":
@@ -85,6 +87,7 @@ try {
       for (const [name, text] of Object.entries(docs))
         localStorage.setItem("md:" + name, text);
       localStorage.setItem("craft", "yes");
+      localStorage.setItem("last:Notebook", "Article.md");
     }
   }, docs);
   await page.goto("http://127.0.0.1:4185");
@@ -278,7 +281,7 @@ try {
     }, theme.id);
     await page.evaluate(() => {
       localStorage.setItem("mode", "Read");
-      localStorage.setItem("last:Notebook", "Articles/Retry strategies.md");
+      localStorage.setItem("last:Notebook", "Article.md");
     });
     await page.reload();
     await page.locator("figure code span[style]").first().waitFor();

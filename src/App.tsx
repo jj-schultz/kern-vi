@@ -46,7 +46,6 @@ import {
   FileText,
   SquarePen,
   Search,
-  LayoutTemplate,
   Palette as PaletteIcon,
 } from "lucide-solid";
 import {
@@ -71,7 +70,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { importImage, supportedImage } from "./images";
 import { parseDocument, toggleTask, blank, type Block } from "./markdown";
 import { copy, exportDoc, type Format } from "./clipboard";
-import { shortcut, modes, templates, type Mode } from "./actions";
+import { shortcut, modes, type Mode } from "./actions";
 import { Sidebar, base } from "./sidebar";
 import { Palette } from "./Palette";
 import DocumentBlock from "./DocumentBlock";
@@ -1157,7 +1156,6 @@ export default function App() {
       [
         "files",
         "commands",
-        "templates",
         "themes",
         "settings",
         "copy",
@@ -1274,13 +1272,9 @@ export default function App() {
         });
       return;
     }
-    if (action === "new" || action.startsWith("template:")) {
+    if (action === "new") {
       if (d && isMarkdown(d.name)) d.mode = mode();
-      const title = action.slice(9);
-      ws.create(
-        templates[title] || "",
-        title.replace(" / ", " ") || "Untitled",
-      );
+      ws.create();
       focusPane();
       return;
     }
@@ -1354,7 +1348,6 @@ export default function App() {
         break;
       case "themes":
       case "settings":
-      case "templates":
       case "commands":
       case "files":
       case "copy":
@@ -2183,14 +2176,6 @@ export default function App() {
                 >
                   <SquarePen />
                   New draft<kbd>⌘ N</kbd>
-                </button>
-                <button
-                  onClick={() => {
-                    run("templates");
-                  }}
-                >
-                  <LayoutTemplate />
-                  New from template<kbd>⇧ ⌘ N</kbd>
                 </button>
                 <hr />
                 <button

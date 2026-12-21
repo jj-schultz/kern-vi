@@ -69,8 +69,8 @@ test("exact stress fixture size and cards", () => {
   expect(blocks.filter((b) => b.raw.startsWith("```diff"))).toHaveLength(10);
 });
 test("fuzzy file matching favors consecutive letters", () => {
-  expect(score("Retry strategies.md", "retry")).toBeGreaterThan(
-    score("really entirely", "retry"),
+  expect(score("Article.md", "article")).toBeGreaterThan(
+    score("a rather tidy collection", "article"),
   );
-  expect(score("RFC", "xyz")).toBe(-1);
+  expect(score("Plan.md", "xyz")).toBe(-1);
 });

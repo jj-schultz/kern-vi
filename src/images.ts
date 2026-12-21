@@ -65,10 +65,6 @@ export function loadImages(block: HTMLElement, root: string, file: string) {
   )) {
     const local = required(img.dataset["local"], "local image path");
     img.loading = "lazy";
-    if (!native && local === "kern-ridges.svg") {
-      img.src = "/kern-ridges.svg";
-      continue;
-    }
     const parts = file.split("/").slice(0, -1);
     let invalid = false;
     for (const component of local.split("/")) {
