@@ -48,6 +48,7 @@ export function Palette(p: {
     const list: Record<string, string> = {};
     const excluded = new Set<string>();
     const prefs = {
+      vi: "Vi mode",
       themes: "Switch Theme",
       theme: "Toggle light / dark",
       serif: "Serif prose",
@@ -68,7 +69,7 @@ export function Palette(p: {
     if (p.type === "commands") {
       list["trash"] = "Restore deleted file…";
       if (p.folder) list["close-folder"] = "Close Folder";
-      list["install"] = "Install kern CLI";
+      list["install"] = "Install kern-vi CLI";
       if (p.feedback) list["feedback"] = "Copy Comments as Agent Feedback";
     }
     if (p.type === "commands" || p.type === "copy")

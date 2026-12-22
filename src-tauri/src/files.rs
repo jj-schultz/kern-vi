@@ -325,7 +325,7 @@ pub fn install_cli() -> Result<String> {
 #[cfg(unix)]
 fn install_at(bin: &Path, exec: &Path) -> Result<String> {
     fs::create_dir_all(bin).map_err(err)?;
-    let link = bin.join("kern");
+    let link = bin.join("kern-vi");
     if fs::read_link(&link).ok().as_deref() != Some(exec) {
         std::os::unix::fs::symlink(exec, &link)
             .map_err(|e| format!("Could not install {}: {e}", link.display()))?;

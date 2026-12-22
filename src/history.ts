@@ -26,8 +26,19 @@ export function record(
   after: Range,
   group: string,
 ) {
-  const prev = d.text.replaceAll("\r\n", "\n");
+  let prev = d.text.replaceAll("\r\n", "\n");
   if (prev === next) return;
+  // Merge the initial change and subsequent typing until Escape, even across autosaves.
+  const prior = stacks.get(d)?.past.at(-1);
+  if (prior && group.startsWith("vi:") && prior.group === group) {
+    stacks.get(d)?.past.pop();
+    before = prior.before;
+    prev =
+      prev.slice(0, prior.at) +
+      prior.removed +
+      prev.slice(prior.at + prior.inserted.length);
+    if (prev === next) return;
+  }
   let at = 0;
   const end = Math.min(prev.length, next.length);
   while (at < end && prev.charCodeAt(at) === next.charCodeAt(at)) at++;

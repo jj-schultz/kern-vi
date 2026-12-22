@@ -74,6 +74,7 @@ import { shortcut, modes, type Mode } from "./actions";
 import { Sidebar, base } from "./sidebar";
 import { Palette } from "./Palette";
 import DocumentBlock from "./DocumentBlock";
+import { ViSession } from "./vi";
 import { editKey } from "./edit";
 import "./styles/app.css";
 import "./styles/article.css";
@@ -81,8 +82,19 @@ import "./styles/article.css";
 export default function App() {
   const benchmarking = import.meta.env.VITE_BENCH === "1";
   const mountStart = benchmarking ? performance.now() : 0;
+  const vi = new ViSession();
+  const [viEnabled, setViEnabled] = createSignal(
+    !benchmarking && (localStorage.getItem("vi") ?? String(native)) === "true",
+  );
+  const [viLabel, setViLabel] = createSignal(vi.label);
+  function resetVi() {
+    vi.reset();
+    setViLabel(vi.label);
+  }
   const [mode, setMode] = createSignal<Mode>(
-    benchmarking ? "Write" : (localStorage.getItem("mode") as Mode) || "Read",
+    benchmarking
+      ? "Write"
+      : (localStorage.getItem("mode") as Mode) || (native ? "Write" : "Read"),
   );
   const [view, setView] = createSignal(blank());
   const [sidebar, setSidebar] = createSignal(
@@ -296,6 +308,7 @@ export default function App() {
     }
   }
   function display(d: Draft, live: boolean) {
+    resetVi();
     position = undefined;
     if (live) resetHistory(d);
     if (!live) {
@@ -456,7 +469,7 @@ export default function App() {
     }
     if (!inputPending) {
       before = selectionOf(editor);
-      group = e.inputType;
+      group = viEnabled() && vi.inserting ? vi.group : e.inputType;
     }
   }
   function commitEditor(d: Draft, saveHistory: boolean) {
@@ -776,6 +789,7 @@ export default function App() {
   }
   function changeMode(m: Mode) {
     flushInput();
+    resetVi();
     const old = mode();
     position = undefined;
     const d = current();
@@ -1305,6 +1319,11 @@ export default function App() {
           ),
         );
         break;
+      case "vi":
+        resetVi();
+        localStorage.setItem("vi", String(setViEnabled(!viEnabled())));
+        focusPane();
+        break;
       case "sidebar":
         localStorage.setItem("sidebar", String(setSidebar(!sidebar())));
         break;
@@ -1356,6 +1375,72 @@ export default function App() {
         break;
     }
   }
+  function revealViCursor(at: number) {
+    mirror.textContent = editor.value.slice(0, at);
+    const marker = document.createElement("span");
+    marker.textContent = "\u200b";
+    mirror.append(marker);
+    const y = marker.offsetTop;
+    if (y < editor.scrollTop + 8) editor.scrollTop = Math.max(0, y - 32);
+    else if (y + 32 > editor.scrollTop + editor.clientHeight)
+      editor.scrollTop = y + 48 - editor.clientHeight;
+  }
+
+  function viKey(e: KeyboardEvent) {
+    const d = current();
+    if (
+      !viEnabled() ||
+      !d ||
+      e.target !== editor ||
+      editor.readOnly ||
+      artifact() ||
+      mode() === "Read" ||
+      modal() ||
+      menu() ||
+      !vi.handles(e)
+    )
+      return false;
+    e.preventDefault();
+    e.stopPropagation();
+    setSelection(undefined);
+    flushInput();
+    const initial = selectionOf(editor);
+    const rows = Math.max(
+      1,
+      Math.floor(
+        editor.clientHeight / parseFloat(getComputedStyle(editor).lineHeight),
+      ),
+    );
+    const result = vi.key(e.key, e.ctrlKey, editor.value, initial, rows);
+    setViLabel(vi.label);
+    if (result.message) notice(result.message);
+    if (result.command === "undo" || result.command === "redo") {
+      editCommand(result.command);
+      revealViCursor(editor.selectionStart);
+      return true;
+    }
+    const changed = result.text !== editor.value;
+    const scroll = editor.scrollTop;
+    if (changed) editor.value = result.text;
+    editor.setSelectionRange(
+      result.range.start,
+      result.range.end,
+      result.range.direction,
+    );
+    editor.scrollTop = scroll;
+    if (changed) {
+      d.revision++;
+      before = initial;
+      group = vi.group;
+      commitEditor(d, true);
+      flushInput();
+    }
+    revealViCursor(result.cursor);
+    trackSelection();
+    if (result.command === "save") run("save");
+    return true;
+  }
+
   function keydown(e: KeyboardEvent) {
     if (closeDialog.open) {
       if (
@@ -1407,6 +1492,7 @@ export default function App() {
         return;
       }
     }
+    if (viKey(e)) return;
     if (floating() && e.target === editor && !e.metaKey && !e.ctrlKey)
       setFloating(false);
     if (e.target === editor && !editor.readOnly) {
@@ -1821,7 +1907,7 @@ export default function App() {
               >
                 {current()
                   ? ws.label(required(current(), "current()"))
-                  : "Kern"}
+                  : "Kern Vi"}
               </button>
             </div>
             <div class="modes">
@@ -2064,6 +2150,10 @@ export default function App() {
             >
               <textarea
                 ref={editor}
+                onPointerDown={() => {
+                  if (viEnabled() && !vi.inserting) resetVi();
+                }}
+                data-vi={viEnabled() && !artifact() ? viLabel() : undefined}
                 aria-label={artifact() ? "Artifact source" : "Markdown editor"}
                 classList={{ focused: focus() }}
                 placeholder="Start writing…"
@@ -2157,7 +2247,7 @@ export default function App() {
               <div class="start">
                 <div class="signature">
                   <Mark size={43} />
-                  <h1>Kern</h1>
+                  <h1>Kern Vi</h1>
                 </div>
                 <Show when={ws.files().length}>
                   <button
@@ -2257,6 +2347,25 @@ export default function App() {
         </section>
         <Show when={current()}>
           <footer class="status">
+            <Show
+              when={
+                current() &&
+                !artifact() &&
+                mode() !== "Read" &&
+                !current()?.readonly
+              }
+            >
+              <button
+                class="vi-mode"
+                aria-pressed={viEnabled()}
+                title="Toggle Vi mode"
+                onClick={() => {
+                  run("vi");
+                }}
+              >
+                {viEnabled() ? viLabel() : "Vi off"}
+              </button>
+            </Show>
             <span
               class="saved"
               title={native ? activeRef() : "Browser preview"}
@@ -2354,6 +2463,7 @@ export default function App() {
               focus() ? "focus" : "",
               outline() ? "outline" : "",
               sidebar() ? "sidebar" : "",
+              viEnabled() ? "vi" : "",
             ]}
             run={run}
             close={dismiss}

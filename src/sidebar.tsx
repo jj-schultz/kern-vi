@@ -183,7 +183,7 @@ export function Sidebar(p: {
       <Resize side="left" panel={p.panel} label="Resize file sidebar" />
       <div class={css.brand}>
         <Mark size={26} />
-        Kern
+        Kern Vi
         <button
           title="Toggle sidebar  ⌘\"
           aria-label="Toggle sidebar"

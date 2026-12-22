@@ -30,7 +30,7 @@ if (!process.argv.includes("--reuse")) {
   await build(["bun", "run", "build"]);
   await build(["cargo", "build", "--release", "--features", "bench"]);
   await mkdir("bench/results", { recursive: true });
-  await copyFile("target/release/kern", binary);
+  await copyFile("target/release/kern-vi", binary);
   if (!process.argv.includes("--dev")) {
     for (const command of [
       ["bun", "run", "build"],
@@ -87,7 +87,7 @@ async function replace(name: string, body: string) {
 async function finder() {
   const target = join(root, "app-build");
   await mkdir(join(target, "release"), { recursive: true });
-  await copyFile(binary, join(target, "release/kern"));
+  await copyFile(binary, join(target, "release/kern-vi"));
   const bundle = Bun.spawn(
     [
       "bun",

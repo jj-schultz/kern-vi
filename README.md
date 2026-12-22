@@ -1,30 +1,45 @@
-# Kern
+# Kern Vi
 
-Kern is a local Markdown editor, live agent-plan reader and artifact viewer for macOS. Open your own files or project folder, write in plain text and review changes on disk. There’s no account, document database, telemetry or runtime dependency on a server.
+Kern Vi is a macOS prototype based on [Kern](https://github.com/reybahl/kern). It adds [Vimee](https://github.com/vimeejs/vimee) commands to the Markdown editor in Write and Split views. Read view and review comments keep Kern’s shortcuts.
 
-[Website](https://reybahl.com/kern) · [Install](#install) · [Contributing](#contributing) · [Report an issue](https://github.com/reybahl/kern/issues)
+## Vi mode
 
-![Kern displaying a Markdown document with syntax-highlighted code and an inline review comment](.github/assets/kern.png)
+The desktop app starts with Vi mode on. Toggle **Vi mode** in **Preferences** (⌘,) or click the mode indicator in the bottom bar. The app remembers your choice.
+
+| Action                     | Keys                  |
+| -------------------------- | --------------------- |
+| Move                       | h j k l, w b e, gg, G |
+| Insert or append           | i, a, A, o            |
+| Return to Normal           | Escape or Control+[   |
+| Change a word              | ciw                   |
+| Select characters or lines | v, V                  |
+| Delete, copy or paste      | dw, dd, yy, p         |
+| Find, next, previous       | /, n, N               |
+| Undo or redo               | u, Control+R          |
+| Save                       | :w followed by Return |
+
+Kern still autosaves named files. A reload from disk clears the current command and undo history. The prototype supports common edits. Macros, custom Vim configuration and forced quit are unavailable. Both apps can open the same file and use its review comments, so edit a given file in one app at a time.
 
 ## Install
 
-On an Apple-silicon Mac:
+On an Apple silicon Mac with Bun, stable Rust and Xcode Command Line Tools, build from this fork.
 
 ```sh
-curl -fsSL https://reybahl.com/kern/install.sh | sh
+bun install --frozen-lockfile
+bun run tauri build --bundles app
 ```
 
-The [installer](https://reybahl.com/kern/install.sh) builds the production app from source, installs it in `~/Applications/Kern.app` and creates `~/.local/bin/kern`. It can install missing build tools. If macOS asks you to install Xcode Command Line Tools, complete that step and rerun the command.
+The build produces **Kern Vi.app** in target/release/bundle/macos. Copy the app into your Applications folder. Kern Vi uses its own settings and launcher.
 
 ## Open your files
 
-Use ⌘O for files or ⌥⌘O for a folder. Add `~/.local/bin` to your PATH to use the terminal launcher. For a manually built app, move Kern.app to its permanent location, open ⌘K and choose **Install kern CLI**.
+Use ⌘O for files or ⌥⌘O for a folder. Add `~/.local/bin` to your PATH to use the terminal launcher. For a manually built app, move Kern Vi.app to its permanent location, open ⌘K and choose **Install kern-vi CLI**.
 
 ```sh
-kern                         # focus Kern or restore the last session
-kern .                       # browse the current folder
-kern ./plans/migration.md    # open or focus a file
-kern ./reports/results.csv
+kern-vi                         # focus Kern Vi or restore the last session
+kern-vi .                       # browse the current folder
+kern-vi ./plans/migration.md    # open or focus a file
+kern-vi ./reports/results.csv
 ```
 
 Paths resolve from the calling shell. A supplied path that does not yet exist becomes a new file on edit or explicit save, provided its parent exists.
@@ -91,7 +106,7 @@ bun install --frozen-lockfile
 bun run desktop
 ```
 
-Build with `bun tauri build`. The ad-hoc signed app is at `target/release/bundle/macos/Kern.app`.
+Build with `bun tauri build`. The ad-hoc signed app is at `target/release/bundle/macos/Kern Vi.app`.
 
 `bun run dev` starts an empty browser preview that stores your work locally and imports copies of selected files. Use the desktop app for live disk access and the CLI.
 
@@ -102,18 +117,18 @@ bun run checks      # formatting, lint, types, unit tests, build and Rust checks
 
 CI runs `bun run checks` on macOS. For standalone Rust checks, build frontend assets first with `bun run build`.
 
-Browser integration suites run against the production build with disposable Chrome profiles: `bun run check:keys`, `check:v2`, `check:ux`, `check:craft` and `check:shortcuts`.
+Browser integration suites run against the production build with disposable Chrome profiles. These include `bun run check:vi`, `check:keys`, `check:v2`, `check:ux`, `check:craft` and `check:shortcuts`.
 
 On macOS, `bun run check:native` tests opening, scrolling and recovery in an isolated app. `bun run bench` measures native performance with temporary fixtures; keep its window visible. Generated results under `bench/results/` are ignored.
 
 ## Contributing
 
-Bug fixes, documentation improvements and focused pull requests are welcome. For larger changes, [open an issue](https://github.com/reybahl/kern/issues) first to discuss the approach.
+Bug fixes, documentation improvements and focused pull requests are welcome. For larger changes, [open an issue](https://github.com/jj-schultz/kern-vi/issues) first to discuss the approach.
 
 Follow the [development setup](#development), run `bun run format` and `bun run checks`, and add regression coverage when changing behavior. Keep pull requests focused and describe what changed and how you verified it.
 
 ## Issues and feature requests
 
-[Report a bug or suggest a feature](https://github.com/reybahl/kern/issues/new). For bugs, include your Kern version, macOS or browser version, reproduction steps, and expected versus actual behavior. A minimal example file or screenshot helps; remove private content first.
+[Report a bug or suggest a feature](https://github.com/jj-schultz/kern-vi/issues/new). For bugs, include your Kern version, macOS or browser version, reproduction steps, and expected versus actual behavior. A minimal example file or screenshot helps; remove private content first.
 
 For feature requests, describe the workflow or problem you want to improve rather than only the proposed solution.

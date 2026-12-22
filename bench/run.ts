@@ -23,7 +23,7 @@ await mkdir(results, { recursive: true });
 if (!process.argv.includes("--reuse")) {
   await build(["bun", "run", "build"], { ...process.env, VITE_BENCH: "1" });
   await build(["cargo", "build", "--release", "--features", "bench"]);
-  await copyFile("target/release/kern", binary);
+  await copyFile("target/release/kern-vi", binary);
   if (!process.argv.includes("--dev")) {
     await build(["bun", "run", "build"], { ...process.env, VITE_BENCH: "0" });
     await build(["cargo", "build", "--release"]);
@@ -324,7 +324,7 @@ metric("Peak sampled WebContent", peak("web"), "MiB", 80);
 metric("Peak sampled total", peak("total"), "MiB", 100);
 metric(
   "Release executable",
-  (await stat("target/release/kern")).size / 1e6,
+  (await stat("target/release/kern-vi")).size / 1e6,
   "MB",
   15,
 );

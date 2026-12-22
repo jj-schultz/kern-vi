@@ -759,3 +759,22 @@ textarea.focused {
 .panes[hidden] {
   display: none;
 }
+
+.status .vi-mode {
+  flex: 0 1 auto;
+  min-width: 50px;
+  max-width: 25vw;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  padding: 3px 8px;
+  margin: 0;
+  font: 600 11px/1.5 var(--mono);
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  white-space: pre;
+  justify-content: center;
+}
+
+.editor textarea[data-vi^="NORMAL"] {
+  caret-shape: block;
+}
