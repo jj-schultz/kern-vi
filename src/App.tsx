@@ -74,6 +74,7 @@ import { shortcut, modes, type Mode } from "./actions";
 import { Sidebar, base } from "./sidebar";
 import { Palette } from "./Palette";
 import DocumentBlock from "./DocumentBlock";
+import { parseVimrc } from "./vimrc";
 import { ViSession } from "./vi";
 import { editKey } from "./edit";
 import "./styles/app.css";
@@ -87,7 +88,49 @@ export default function App() {
     !benchmarking && (localStorage.getItem("vi") ?? String(native)) === "true",
   );
   const [viLabel, setViLabel] = createSignal(vi.label);
+  let prefixTimer = 0;
+  const [useVimrc, setUseVimrc] = createSignal(
+    localStorage.getItem("useVimrc") !== "false",
+  );
+  const [config, setConfig] = createSignal(parseVimrc());
+  let loading = 0;
+  async function loadVimrc(report: boolean) {
+    const request = ++loading;
+    try {
+      const enabled = viEnabled() && useVimrc();
+      const text = enabled
+        ? native
+          ? await invoke<string | null>("vimrc")
+          : localStorage.getItem("vimrc")
+        : null;
+      if (request !== loading) return;
+      const options = parseVimrc(text ?? "");
+      setConfig(options);
+      vi.configure(options);
+      setViLabel(vi.label);
+      if (options.skipped.length) {
+        const lines =
+          options.skipped.slice(0, 5).join(", ") +
+          (options.skipped.length > 5 ? "…" : "");
+        notice(
+          "Applied " +
+            options.applied +
+            " .vimrc entries. Skipped settings on lines " +
+            lines +
+            ".",
+        );
+      } else if (report && enabled)
+        notice(
+          text === null
+            ? "No ~/.vimrc found. Using defaults."
+            : "Applied " + options.applied + " .vimrc entries.",
+        );
+    } catch (error) {
+      if (request === loading) notice(String(error));
+    }
+  }
   function resetVi() {
+    clearTimeout(prefixTimer);
     vi.reset();
     setViLabel(vi.label);
   }
@@ -520,7 +563,8 @@ export default function App() {
     defer = window.setTimeout(flushInput, 0);
     if (!undo && id === "link") editor.focus({ preventScroll: true });
   }
-  function input() {
+  function input(e: InputEvent) {
+    if (viEnabled() && vi.inserting) vi.noteInput(e, editor.selectionStart);
     const d = current();
     if (d) {
       d.revision++;
@@ -1319,9 +1363,19 @@ export default function App() {
           ),
         );
         break;
+      case "vimrc":
+        localStorage.setItem("useVimrc", String(setUseVimrc(!useVimrc())));
+        void loadVimrc(true);
+        focusPane();
+        break;
+      case "reload-vimrc":
+        void loadVimrc(true);
+        focusPane();
+        break;
       case "vi":
         resetVi();
         localStorage.setItem("vi", String(setViEnabled(!viEnabled())));
+        void loadVimrc(false);
         focusPane();
         break;
       case "sidebar":
@@ -1386,22 +1440,23 @@ export default function App() {
       editor.scrollTop = y + 48 - editor.clientHeight;
   }
 
-  function viKey(e: KeyboardEvent) {
+  function viKey(e?: KeyboardEvent) {
     const d = current();
     if (
       !viEnabled() ||
       !d ||
-      e.target !== editor ||
+      (e?.target ?? document.activeElement) !== editor ||
       editor.readOnly ||
       artifact() ||
       mode() === "Read" ||
       modal() ||
       menu() ||
-      !vi.handles(e)
+      (e ? !vi.handles(e, editor) : !vi.pending)
     )
       return false;
-    e.preventDefault();
-    e.stopPropagation();
+    e?.preventDefault();
+    e?.stopPropagation();
+    clearTimeout(prefixTimer);
     setSelection(undefined);
     flushInput();
     const initial = selectionOf(editor);
@@ -1411,7 +1466,11 @@ export default function App() {
         editor.clientHeight / parseFloat(getComputedStyle(editor).lineHeight),
       ),
     );
-    const result = vi.key(e.key, e.ctrlKey, editor.value, initial, rows);
+    const insertGroup = vi.inserting ? vi.group : undefined;
+    const result = e
+      ? vi.key(e.key, e.ctrlKey, editor.value, initial, rows)
+      : vi.flushPrefix(editor.value, initial, rows);
+    if (vi.pending) prefixTimer = window.setTimeout(() => viKey(), 700);
     setViLabel(vi.label);
     if (result.message) notice(result.message);
     if (result.command === "undo" || result.command === "redo") {
@@ -1431,7 +1490,7 @@ export default function App() {
     if (changed) {
       d.revision++;
       before = initial;
-      group = vi.group;
+      group = insertGroup ?? vi.group;
       commitEditor(d, true);
       flushInput();
     }
@@ -1513,7 +1572,8 @@ export default function App() {
         e.key !== "Escape" &&
         !(current()?.conflict && e.key === "Tab")
       ) {
-        if (!editor.readOnly) editKey(e, editor);
+        if (!editor.readOnly)
+          editKey(e, editor, viEnabled() && !artifact() ? config() : undefined);
         return;
       }
     }
@@ -1579,6 +1639,10 @@ export default function App() {
     if (await ws.flush()) await invoke("finish");
   }
   onMount(() => {
+    void loadVimrc(false);
+    onCleanup(() => {
+      clearTimeout(prefixTimer);
+    });
     const geometry = new ResizeObserver(restorePosition);
     geometry.observe(reader);
     geometry.observe(article);
@@ -2142,6 +2206,10 @@ export default function App() {
             <div
               class="editor"
               style={{
+                "--vi-tabstop":
+                  viEnabled() && !artifact()
+                    ? String(config().tabstop)
+                    : undefined,
                 width:
                   mode() === "Split" && !artifact()
                     ? (splitPanel.value() / paneWidth()) * 100 + "%"
@@ -2173,7 +2241,12 @@ export default function App() {
                   }
                 }}
                 onDrop={(e) => void dropImages(e)}
-                onBlur={flushInput}
+                onBlur={() => {
+                  clearTimeout(prefixTimer);
+                  vi.cancelPrefix();
+                  setViLabel(vi.label);
+                  flushInput();
+                }}
                 onScroll={() => {
                   if (current() && (mode() !== "Read" || artifact()))
                     required(current(), "current()").scroll = editor.scrollTop;
@@ -2444,6 +2517,9 @@ export default function App() {
         {(type) => (
           <Palette
             type={type}
+            vimrc={
+              viEnabled() && (native || localStorage.getItem("vimrc") !== null)
+            }
             hasFile={!!current()}
             folder={!!ws.root()}
             feedback={review.open().length > 0}
@@ -2464,6 +2540,7 @@ export default function App() {
               outline() ? "outline" : "",
               sidebar() ? "sidebar" : "",
               viEnabled() ? "vi" : "",
+              useVimrc() ? "vimrc" : "",
             ]}
             run={run}
             close={dismiss}

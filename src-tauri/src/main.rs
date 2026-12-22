@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod files;
+mod vimrc;
 use tauri::{
     menu::{Menu, SubmenuBuilder},
     Emitter, Manager,
@@ -101,6 +102,7 @@ fn main() {
     #[cfg(not(feature = "bench"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         files::folder,
+        vimrc::vimrc,
         files::trash::trash_file,
         files::trash::restore_file,
         files::trash::trash_entries,
@@ -121,6 +123,7 @@ fn main() {
     #[cfg(feature = "bench")]
     let builder = builder.invoke_handler(tauri::generate_handler![
         files::folder,
+        vimrc::vimrc,
         files::trash::trash_file,
         files::trash::restore_file,
         files::trash::trash_entries,

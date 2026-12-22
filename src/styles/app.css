@@ -290,7 +290,7 @@ textarea,
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   caret-color: var(--accent);
-  tab-size: 2;
+  tab-size: var(--vi-tabstop, 2);
 }
 
 .mirror {

@@ -1,6 +1,11 @@
+import type { ViConfig } from "./vimrc";
 import { nativeEdit } from "./lib/browser";
 import { required } from "./lib/assert";
-export function editKey(e: KeyboardEvent, el: HTMLTextAreaElement) {
+export function editKey(
+  e: KeyboardEvent,
+  el: HTMLTextAreaElement,
+  config?: ViConfig,
+) {
   if (e.isComposing || e.metaKey || e.ctrlKey) return;
   if (
     ![
@@ -79,9 +84,12 @@ export function editKey(e: KeyboardEvent, el: HTMLTextAreaElement) {
     return;
   }
   if (e.key === "Tab") {
+    const width = config ? config.shiftwidth || config.tabstop : 2;
+    const indent = config?.expandtab === false ? "\t" : " ".repeat(width);
+    const outdent = new RegExp("^( {1," + width + "}|\\t)");
     const lines = line.split("\n");
     const out = lines.map((s) =>
-      e.shiftKey ? s.replace(/^( {1,2}|\t)/, "") : "  " + s,
+      e.shiftKey ? s.replace(outdent, "") : indent + s,
     );
     const diff =
         required(out[0], "out[0]").length -

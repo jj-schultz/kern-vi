@@ -21,10 +21,55 @@ try {
     localStorage.setItem("last:Notebook", "Sample.md");
     localStorage.setItem("mode", "Write");
     localStorage.setItem("vi", "true");
+    localStorage.setItem(
+      "vimrc",
+      "set ic scs ts=4 sw=3 et\ninoremap jk <Esc>\nnnoremap H gg\nnnoremap ZQ G",
+    );
   }, source);
   await page.goto("http://127.0.0.1:4178/");
   await field.focus();
   assert.equal(await mode.innerText(), "NORMAL");
+  assert.equal(await field.evaluate((el) => getComputedStyle(el).tabSize), "4");
+  await keys.type("qaI");
+  assert.match(await mode.innerText(), /REC @a/);
+  await keys.type("- jk");
+  assert.match(await mode.innerText(), /NORMAL/);
+  await keys.type("jq");
+  assert.equal(await field.inputValue(), "- " + source);
+  await keys.type("2@a");
+  assert.equal(await field.inputValue(), "- Old title\n- Second line\n- Third");
+  await keys.press("u");
+  assert.equal(await field.inputValue(), "- " + source);
+  await keys.type("@@");
+  assert.equal(await field.inputValue(), "- Old title\n- Second line\nThird");
+  await keys.type("uu");
+  assert.equal(await field.inputValue(), source);
+  await keys.type("ZQ");
+  assert.equal(
+    await field.evaluate((el: HTMLTextAreaElement) => el.selectionStart),
+    source.indexOf("Third"),
+  );
+  await keys.type("H");
+  await keys.press("Tab");
+  assert.equal(await field.inputValue(), "   " + source);
+  await keys.press("Shift+Tab");
+  assert.equal(await field.inputValue(), source);
+  await page.evaluate(() => {
+    localStorage.setItem("vimrc", "set ts=5\nnnoremap H G");
+  });
+  await keys.press("Meta+,");
+  await page.getByRole("option", { name: "Reload ~/.vimrc" }).click();
+  await field.focus();
+  assert.equal(await field.evaluate((el) => getComputedStyle(el).tabSize), "5");
+  await keys.type("H");
+  assert.equal(
+    await field.evaluate((el: HTMLTextAreaElement) => el.selectionStart),
+    source.indexOf("Third"),
+  );
+  await keys.press("Meta+,");
+  await page.getByRole("option", { name: "Use ~/.vimrc" }).click();
+  await field.focus();
+  assert.equal(await field.evaluate((el) => getComputedStyle(el).tabSize), "2");
   await keys.type("ggciw");
   assert.equal(await mode.innerText(), "INSERT");
   await keys.type("New");
@@ -78,7 +123,7 @@ try {
   assert.match(await field.inputValue(), /jj/);
   assert.deepEqual(errors, []);
   console.log(
-    "Vi editing, undo, redo, search, save, Split, review comments, tab change and toggle passed",
+    "Macros, .vimrc, Vi editing, undo, redo, search, save, Split, review comments, tab change and toggle passed",
   );
 } finally {
   await browser.close();

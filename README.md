@@ -18,7 +18,30 @@ The desktop app starts with Vi mode on. Toggle **Vi mode** in **Preferences** (â
 | Undo or redo               | u, Control+R          |
 | Save                       | :w followed by Return |
 
-Kern still autosaves named files. A reload from disk clears the current command and undo history. The prototype supports common edits. Macros, custom Vim configuration and forced quit are unavailable. Both apps can open the same file and use its review comments, so edit a given file in one app at a time.
+Kern Vi autosaves named files. A reload from disk clears the current command and undo history. Both apps can open the same file and use its review comments, so edit a given file in one app at a time.
+
+### Macros
+
+In Normal mode, qa starts recording in register a. The status bar shows **REC @a**. Press q in Normal mode to stop. Use @a to replay, @@ to repeat, or 10@a to replay ten times. One undo reverses a counted replay.
+
+For example, qa followed by I, a hyphen, a space, Escape, j and q adds a bullet and moves down one line. Each @a applies the same edit to the next line.
+
+Registers a through z last until you quit the app. Changing tabs or reloading cancels an unfinished recording. Macros support editing commands and contiguous insertions. Nested macros, saving and undo inside a recording are unsupported. Playback has time, size and step limits.
+
+### Local .vimrc
+
+**Preferences > Use ~/.vimrc** is on by default when Vi mode is active. **Reload ~/.vimrc** reads changes and reports skipped lines. If the file is missing, Kern Vi uses its defaults. Kern Vi reads up to 128 KB of UTF-8 text. It never writes this file or runs Vimscript, plugins or shell commands.
+
+```vim
+set ignorecase smartcase
+set tabstop=4 shiftwidth=2 expandtab
+nnoremap Y y$
+inoremap jk <Esc>
+```
+
+- Search with / or ? supports ignorecase and smartcase. The n and N commands use the same settings.
+- Indentation supports tabstop, shiftwidth and expandtab. The short forms are ts, sw and et. The search options also accept ic and scs. Boolean options accept the no prefix.
+- Nonrecursive mappings support nnoremap, inoremap, vnoremap and xnoremap. Use printable shortcuts of up to 12 characters. Multi-key shortcuts time out after 700 ms. The target can include &lt;Esc&gt;, &lt;CR&gt;, &lt;Space&gt;, &lt;Tab&gt; and &lt;BS&gt;. The default leader is backslash. Command mappings with a colon are unsupported.
 
 ## Install
 

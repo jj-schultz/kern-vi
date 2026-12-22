@@ -103,3 +103,46 @@ test("change plus native typing is one undo step across autosaves", () => {
   expect(historyEdit(draft, false)).toBeUndefined();
   expect(historyEdit(draft, true)?.value).toBe("new");
 });
+
+test("record, count, repeat and keep completed macros across tab changes", () => {
+  const { vi, press } = documentKeys("one\ntwo\nthree\nfour\nfive");
+  press("q", "a", "I");
+  expect(vi.label).toContain("REC @a");
+  expect(press("-", " ", "Escape", "j", "q").text).toBe(
+    "- one\ntwo\nthree\nfour\nfive",
+  );
+  expect(vi.label).toBe("NORMAL");
+  expect(press("2", "@", "a").text).toBe("- one\n- two\n- three\nfour\nfive");
+  vi.reset();
+  expect(press("@", "@").text).toBe("- one\n- two\n- three\n- four\nfive");
+  expect(press("@", "b").message).toContain("No macro");
+});
+test("a failed search cancels the entire replay", () => {
+  const { press } = documentKeys("abc xyz");
+  press(...Array.from("qax/xyz"), "Enter", "q", "g", "g");
+  const first = press();
+  const result = press("5", "@", "a");
+  expect(result.message).toContain("not found");
+  expect(result.text).toBe(first.text);
+  expect(result.range).toEqual(first.range);
+});
+test("a register prompt cancels on Escape and a reload discards unfinished recordings", () => {
+  const { vi, press } = documentKeys("abc");
+  press("q", "Escape", "q", "a", "x");
+  vi.reset();
+  expect(press("@", "a").message).toContain("No macro");
+  expect(press("q", "x", "i", "q", "Escape", "q", "@", "x").text).toBe("qqbc");
+});
+test("playback rejects excessive counts before editing", () => {
+  const { press } = documentKeys("12345678901234567890");
+  const first = press("q", "a", ...Array.from("llllllllllll"), "x", "q");
+  expect(press("9", "9", "9", "@", "a").message).toContain("steps");
+  expect(press().text).toBe(first.text);
+});
+
+test("a counted line macro stops at the bottom of the document", () => {
+  const { press } = documentKeys("abc\ndef\nghi");
+  expect(
+    press("q", "a", "I", "-", " ", "Escape", "j", "q", "1", "0", "@", "a").text,
+  ).toBe("- abc\n- def\n- ghi");
+});

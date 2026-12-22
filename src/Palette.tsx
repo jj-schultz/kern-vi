@@ -18,6 +18,7 @@ import css from "./styles/Palette.module.css";
 export function Palette(p: {
   type: string;
   hasFile: boolean;
+  vimrc: boolean;
   folder: boolean;
   feedback: boolean;
   theme: string;
@@ -49,6 +50,10 @@ export function Palette(p: {
     const excluded = new Set<string>();
     const prefs = {
       vi: "Vi mode",
+      ...(p.vimrc ? { vimrc: "Use ~/.vimrc" } : {}),
+      ...(p.vimrc && p.selected.includes("vimrc")
+        ? { "reload-vimrc": "Reload ~/.vimrc" }
+        : {}),
       themes: "Switch Theme",
       theme: "Toggle light / dark",
       serif: "Serif prose",
